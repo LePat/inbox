@@ -44,6 +44,35 @@ class InboxAgendaPanel
 	const MAX_COMING = 300;
 	const MAX_LATE = 50;
 
+	/** Icon of the kind of an event (1.171.0) by the code of a type of the core: what there is to do */
+	const KIND_CODES = array(
+		'AC_TEL' => 'phone', 'AC_EMAIL' => 'mail', 'AC_RDV' => 'meeting', 'AC_INT' => 'travel', 'AC_OTH' => 'event',
+		'AC_EO_ONLINECONF' => 'video', 'AC_EO_INDOORCONF' => 'presentation', 'AC_EO_ONLINEBOOTH' => 'booth', 'AC_EO_INDOORBOOTH' => 'booth',
+	);
+
+	/** Icon of the kind by the picto of the type (dictionary of the types of events: names of Dolibarr or of Font Awesome) */
+	const KIND_PICTOS = array(
+		'phone' => 'phone', 'phone-alt' => 'phone', 'mobile' => 'phone', 'mobile-alt' => 'phone',
+		'envelope' => 'mail', 'envelope-open' => 'mail', 'at' => 'mail', 'at-symbol' => 'mail', 'mail' => 'mail', 'email' => 'mail',
+		'calendar' => 'event', 'calendar-alt' => 'event', 'calendar-check' => 'event', 'calendar-day' => 'event',
+		'note' => 'note', 'sticky-note' => 'note', 'comment' => 'note', 'comments' => 'note', 'comment-dots' => 'note', 'message' => 'note', 'message-square-text' => 'note',
+		'video' => 'video', 'video-camera' => 'video', 'camera-video' => 'video',
+		'users' => 'meeting', 'user-friends' => 'meeting', 'handshake' => 'meeting', 'people' => 'meeting',
+		'user-cog' => 'service', 'users-cog' => 'service',
+		'tools' => 'tool', 'tool' => 'tool', 'wrench' => 'tool', 'screwdriver' => 'tool', 'bolt' => 'tool',
+		'truck' => 'delivery', 'shipping-fast' => 'delivery', 'truck-moving' => 'delivery', 'dolly' => 'delivery',
+		'car' => 'travel', 'car-side' => 'travel',
+		'map-marker' => 'place', 'map-marker-alt' => 'place', 'map-pin' => 'place',
+		'store' => 'booth', 'building' => 'booth',
+		'chalkboard' => 'presentation', 'chalkboard-teacher' => 'presentation', 'presentation' => 'presentation',
+		'file' => 'document', 'file-alt' => 'document', 'file-text' => 'document',
+		'tasks' => 'task', 'list-check' => 'task', 'checklist' => 'task',
+		'bell' => 'reminder',
+	);
+
+	/** Icons of kinds a module may give to its events */
+	const KINDS = array('phone', 'mail', 'meeting', 'travel', 'event', 'video', 'presentation', 'booth', 'note', 'service', 'tool', 'delivery', 'place', 'document', 'task', 'reminder');
+
 	/** Actions a module may take over by an address */
 	const PROVIDER_ACTIONS = array('create', 'open', 'openAll');
 
@@ -249,17 +278,24 @@ class InboxAgendaPanel
 				." AND a.datep >= '".$this->db->idate($from - self::SPAN_MAX * 86400)."' AND a.datep < '".$this->db->idate($to)."'"
 				." AND COALESCE(a.datep2, a.datep) >= '".$this->db->idate($from)."'"
 				." ORDER BY a.datep ASC, a.id ASC LIMIT ".self::MAX_COMING);
-			foreach (is_array($coming) ? $coming : array() as $o) {
-				$events[] = $this->row($o, $user, $canDone);
-			}
+			$coming = is_array($coming) ? $coming : array();
 			$lateWhere = $this->lateWhere($user, $from);
 			$count = $this->db->getRow("SELECT COUNT(a.id) as nb".$lateWhere);
 			$lateTotal = is_object($count) ? (int) $count->nb : 0;
+			$rows = array();
 			if ($lateTotal) {
 				$rows = $this->db->getRows($this->select().$lateWhere." ORDER BY a.datep DESC, a.id DESC LIMIT ".self::MAX_LATE);
-				foreach (is_array($rows) ? $rows : array() as $o) {
-					$late[] = $this->row($o, $user, $canDone);
-				}
+				$rows = is_array($rows) ? $rows : array();
+			}
+			// Who shares each event and the piece it is linked to, read once for all the lines (1.171.0)
+			$all = array_merge($coming, $rows);
+			$people = $this->people($all, $user);
+			$objects = $this->objects($all, $user);
+			foreach ($coming as $o) {
+				$events[] = $this->row($o, $user, $canDone, $people, $objects);
+			}
+			foreach ($rows as $o) {
+				$late[] = $this->row($o, $user, $canDone, $people, $objects);
 			}
 		}
 		// Events of a module (hook inboxAgendaEvents): added, or the native ones replaced (return 1)
@@ -348,7 +384,8 @@ class InboxAgendaPanel
 	private function select()
 	{
 		return "SELECT a.id, a.label, a.datep, a.datep2, a.fulldayevent, a.percent, a.location, a.fk_soc, a.email_msgid, a.fk_user_action, a.fk_user_author,"
-			." c.code as type_code, c.color as type_color, s.nom as socname, r.answer_status";
+			." a.elementtype, a.fk_element, a.fk_project,"
+			." c.code as type_code, c.color as type_color, c.picto as type_picto, c.libelle as type_label, s.nom as socname, r.answer_status";
 	}
 
 	/**
@@ -375,12 +412,14 @@ class InboxAgendaPanel
 	/**
 	 * One event for the page
 	 *
-	 * @param object $o       Row
-	 * @param User   $user    User
-	 * @param bool   $canDone Right to change his events
+	 * @param object                                $o       Row
+	 * @param User                                  $user    User
+	 * @param bool                                  $canDone Right to change his events
+	 * @param array<int,list<array<string,mixed>>>  $people  People of each event (people())
+	 * @param array<string,array<string,string>>    $objects Pieces linked, by « type:id » (objects())
 	 * @return array<string,mixed>
 	 */
-	private function row($o, User $user, $canDone)
+	private function row($o, User $user, $canDone, array $people = array(), array $objects = array())
 	{
 		$start = (int) $this->db->jdate($o->datep);
 		$end = $o->datep2 ? (int) $this->db->jdate($o->datep2) : $start;
@@ -403,7 +442,202 @@ class InboxAgendaPanel
 			// Answer of the user: 1 accepted, 2 maybe; the owner has none
 			'answer' => $own ? 1 : (int) $o->answer_status,
 			'canDone' => $canDone && (int) $o->percent >= 0 && self::mayChange($o, $user),
+			// What there is to do (1.171.0): the type of the event, its name and the icon of its kind
+			'kind' => self::kind($o),
+			// Owner first, then the attendees who did not decline (1.171.0)
+			'people' => $people[(int) $o->id] ?? array(),
+			// The piece of the event (a proposal, an order...), else its project
+			'object' => $objects[self::objectKey((string) $o->elementtype).':'.((int) $o->fk_element)] ?? ((int) $o->fk_project > 0 ? ($objects['project:'.((int) $o->fk_project)] ?? null) : null),
 		);
+	}
+
+	/**
+	 * Kind of an event: the name of its type (translated as Dolibarr does) and an icon. A type of the core by its code,
+	 * else the picto of its type in the dictionary, else the icon of an event.
+	 *
+	 * @param object $o Row (type_code, type_picto, type_label)
+	 * @return array{code:string,label:string,icon:string}|null
+	 */
+	private static function kind($o)
+	{
+		global $langs;
+
+		$code = (string) $o->type_code;
+		if ($code === '') {
+			return null;
+		}
+		$langs->load('commercial');
+		$key = 'Action'.$code;
+		$label = $langs->transnoentitiesnoconv($key);
+		if ($label === $key) {
+			$label = (string) $o->type_label;
+		}
+		$picto = strtolower(preg_replace('/^(fa[srlb]?\s+)?fa-/', '', trim((string) $o->type_picto)));
+
+		return array(
+			'code' => $code,
+			'label' => dol_trunc($label, 80, 'right', 'UTF-8', 1),
+			'icon' => self::KIND_CODES[$code] ?? (self::KIND_PICTOS[$picto] ?? 'event'),
+		);
+	}
+
+	/**
+	 * People of the events: the owner first, then the users invited who did not decline, with their photo
+	 *
+	 * @param list<object> $rows Rows of the events
+	 * @param User         $user User
+	 * @return array<int,list<array{id:int,name:string,photo:string,color:string,owner:bool,answer:int,me:bool}>>
+	 */
+	private function people(array $rows, User $user)
+	{
+		$byEvent = array();
+		$ids = array();
+		foreach ($rows as $o) {
+			$owner = (int) $o->fk_user_action;
+			$byEvent[(int) $o->id] = $owner > 0 ? array($owner => 1) : array();
+			if ($owner > 0) {
+				$ids[$owner] = true;
+			}
+		}
+		if (!$byEvent) {
+			return array();
+		}
+		$p = $this->db->prefix();
+		$res = $this->db->getRows("SELECT r.fk_actioncomm, r.fk_element, r.answer_status FROM ".$p."actioncomm_resources as r"
+			." WHERE r.element_type = 'user' AND r.fk_actioncomm IN (".implode(',', array_keys($byEvent)).")"
+			." AND COALESCE(r.answer_status, '0') <> '-1' ORDER BY r.fk_actioncomm, r.rowid LIMIT 5000");
+		foreach (is_array($res) ? $res : array() as $r) {
+			$uid = (int) $r->fk_element;
+			if ($uid > 0 && !isset($byEvent[(int) $r->fk_actioncomm][$uid])) {
+				// 1 accepted or not answered yet, 2 maybe
+				$byEvent[(int) $r->fk_actioncomm][$uid] = (int) $r->answer_status === 2 ? 2 : 1;
+				$ids[$uid] = true;
+			}
+		}
+		$users = array();
+		if ($ids) {
+			dol_include_once('/inbox/class/inboxaccess.class.php');
+			$res = $this->db->getRows("SELECT rowid, firstname, lastname, login, photo, color, entity FROM ".$p."user"
+				." WHERE rowid IN (".implode(',', array_keys($ids)).") LIMIT ".count($ids));
+			foreach (is_array($res) ? $res : array() as $u) {
+				$name = trim(dolGetFirstLastname((string) $u->firstname, (string) $u->lastname));
+				$color = ltrim((string) $u->color, '#');
+				$users[(int) $u->rowid] = array(
+					'name' => $name !== '' ? $name : (string) $u->login,
+					'photo' => InboxAccess::userPhotoUrl((int) $u->rowid, (string) $u->photo, (int) $u->entity),
+					'color' => preg_match('/^[0-9a-f]{6}$/i', $color) ? '#'.strtolower($color) : '',
+				);
+			}
+		}
+		$out = array();
+		foreach ($byEvent as $id => $list) {
+			$owner = true;
+			foreach ($list as $uid => $answer) {
+				if (isset($users[$uid])) {
+					$out[$id][] = array('id' => $uid) + $users[$uid] + array('owner' => $owner, 'answer' => $answer, 'me' => $uid === (int) $user->id);
+				}
+				$owner = false;
+			}
+		}
+
+		return $out;
+	}
+
+	/**
+	 * Same type for the old and new names Dolibarr stores (facture / invoice...)
+	 *
+	 * @param string $type Element type of the event
+	 * @return string
+	 */
+	private static function objectKey($type)
+	{
+		$alias = array('commande' => 'order', 'facture' => 'invoice', 'contrat' => 'contract', 'expedition' => 'shipping', 'projet' => 'project');
+
+		return $alias[$type] ?? $type;
+	}
+
+	/**
+	 * Pieces of Dolibarr the user may read, by type: table, entity key, card and the right to read them
+	 *
+	 * @param User $user User
+	 * @return array<string,array{table:string,entity:string,card:string,label:string,langfile:string}>
+	 */
+	private static function objectTypes(User $user)
+	{
+		// Table, entity key, card, right, then the name of the kind (key and language file of Dolibarr)
+		$types = array(
+			'propal' => array('propal', 'propal', '/comm/propal/card.php?id=', isModEnabled('propal') && $user->hasRight('propal', 'lire'), 'Proposal', 'propal'),
+			'order' => array('commande', 'commande', '/commande/card.php?id=', isModEnabled('order') && $user->hasRight('commande', 'lire'), 'Order', 'orders'),
+			'invoice' => array('facture', 'invoice', '/compta/facture/card.php?facid=', isModEnabled('invoice') && $user->hasRight('facture', 'lire'), 'Bill', 'bills'),
+			'supplier_proposal' => array('supplier_proposal', 'supplier_proposal', '/supplier_proposal/card.php?id=', isModEnabled('supplier_proposal') && $user->hasRight('supplier_proposal', 'lire'), 'SupplierProposal', 'supplier_proposal'),
+			'order_supplier' => array('commande_fournisseur', 'supplier_order', '/fourn/commande/card.php?id=', isModEnabled('supplier_order') && ($user->hasRight('fournisseur', 'commande', 'lire') || $user->hasRight('supplier_order', 'lire')), 'SupplierOrder', 'orders'),
+			'invoice_supplier' => array('facture_fourn', 'supplier_invoice', '/fourn/facture/card.php?facid=', isModEnabled('supplier_invoice') && ($user->hasRight('fournisseur', 'facture', 'lire') || $user->hasRight('supplier_invoice', 'lire')), 'SupplierInvoice', 'bills'),
+			'shipping' => array('expedition', 'expedition', '/expedition/card.php?id=', isModEnabled('shipping') && $user->hasRight('expedition', 'lire'), 'Shipment', 'sendings'),
+			'contract' => array('contrat', 'contract', '/contrat/card.php?id=', isModEnabled('contract') && $user->hasRight('contrat', 'lire'), 'Contract', 'contracts'),
+			'fichinter' => array('fichinter', 'intervention', '/fichinter/card.php?id=', isModEnabled('intervention') && $user->hasRight('ficheinter', 'lire'), 'Intervention', 'interventions'),
+			'ticket' => array('ticket', 'ticket', '/ticket/card.php?id=', isModEnabled('ticket') && $user->hasRight('ticket', 'read'), 'Ticket', 'ticket'),
+			'project' => array('projet', 'project', '/projet/card.php?id=', isModEnabled('project') && $user->hasRight('projet', 'lire'), 'Project', 'projects'),
+		);
+		$out = array();
+		foreach ($types as $type => $t) {
+			if ($t[3]) {
+				$out[$type] = array('table' => $t[0], 'entity' => $t[1], 'card' => $t[2], 'label' => $t[4], 'langfile' => $t[5]);
+			}
+		}
+
+		return $out;
+	}
+
+	/**
+	 * Pieces linked to the events (the one of the event, else its project), only those the user may read: their ref
+	 * and their card. An external user gets none.
+	 *
+	 * @param list<object> $rows Rows of the events
+	 * @param User         $user User
+	 * @return array<string,array{type:string,name:string,ref:string,url:string}> By « type:id »
+	 */
+	private function objects(array $rows, User $user)
+	{
+		global $langs;
+
+		if (!empty($user->socid)) {
+			return array();
+		}
+		$types = self::objectTypes($user);
+		$wanted = array();
+		foreach ($rows as $o) {
+			$type = self::objectKey((string) $o->elementtype);
+			if ((int) $o->fk_element > 0 && isset($types[$type])) {
+				$wanted[$type][(int) $o->fk_element] = true;
+			} elseif ((int) $o->fk_project > 0 && isset($types['project'])) {
+				$wanted['project'][(int) $o->fk_project] = true;
+			}
+		}
+		// A project only when the user sees it (all the projects, or the ones he is a contact of)
+		if (!empty($wanted['project']) && !$user->hasRight('projet', 'all', 'lire')) {
+			require_once DOL_DOCUMENT_ROOT.'/projet/class/project.class.php';
+			$project = new Project($this->db);
+			$allowed = array_flip(array_map('intval', explode(',', (string) $project->getProjectsAuthorizedForUser($user, 0, 1))));
+			$wanted['project'] = array_intersect_key($wanted['project'], $allowed);
+		}
+		$out = array();
+		foreach ($wanted as $type => $ids) {
+			if (!$ids) {
+				continue;
+			}
+			$t = $types[$type];
+			$langs->load($t['langfile']);
+			$name = $langs->transnoentitiesnoconv($t['label']);
+			$res = $this->db->getRows("SELECT rowid, ref FROM ".$this->db->prefix().$t['table']
+				." WHERE rowid IN (".implode(',', array_keys($ids)).") AND entity IN (".getEntity($t['entity']).") LIMIT ".count($ids));
+			foreach (is_array($res) ? $res : array() as $r) {
+				if ((string) $r->ref !== '') {
+					$out[$type.':'.((int) $r->rowid)] = array('type' => $type, 'name' => $name, 'ref' => (string) $r->ref, 'url' => DOL_URL_ROOT.$t['card'].((int) $r->rowid));
+				}
+			}
+		}
+
+		return $out;
 	}
 
 	/**
@@ -456,9 +690,86 @@ class InboxAgendaPanel
 			'answer' => in_array((int) ($e['answer'] ?? 1), array(0, 1, 2), true) ? (int) ($e['answer'] ?? 1) : 1,
 			// An event of a module is never ticked by inbox: its click goes through the hooks of the page
 			'canDone' => false,
+			'people' => self::cleanPeople($e['people'] ?? null),
+			'kind' => self::cleanKind($e['kind'] ?? null),
+			'object' => self::cleanObject($e['object'] ?? null),
 			// Something left to do on it (1.163.0): a button under the event, the page of the module in a window
 			'todo' => self::todo($e['todo'] ?? null),
 		);
+	}
+
+	/**
+	 * Kind of an event of a module (1.171.0): its name and one of the icons of KINDS
+	 *
+	 * @param mixed $k Declared
+	 * @return array{code:string,label:string,icon:string}|null
+	 */
+	public static function cleanKind($k)
+	{
+		if (!is_array($k)) {
+			return null;
+		}
+		$label = dol_trunc(trim(dol_string_nohtmltag((string) ($k['label'] ?? ''))), 80, 'right', 'UTF-8', 1);
+		$icon = (string) ($k['icon'] ?? '');
+
+		return $label === '' && $icon === '' ? null : array(
+			'code' => preg_match('/^[\w-]{1,40}$/', (string) ($k['code'] ?? '')) ? (string) $k['code'] : '',
+			'label' => $label,
+			'icon' => in_array($icon, self::KINDS, true) ? $icon : 'event',
+		);
+	}
+
+	/**
+	 * People of an event of a module (1.171.0): name, photo of this site, owner, answer (1 or 2 maybe)
+	 *
+	 * @param mixed $list Declared
+	 * @return list<array{id:int,name:string,photo:string,color:string,owner:bool,answer:int,me:bool}>
+	 */
+	public static function cleanPeople($list)
+	{
+		global $user;
+
+		$out = array();
+		foreach (is_array($list) ? array_slice($list, 0, 20) : array() as $p) {
+			$name = is_array($p) ? trim(dol_string_nohtmltag((string) ($p['name'] ?? ''))) : '';
+			if ($name === '') {
+				continue;
+			}
+			$color = (string) ($p['color'] ?? '');
+			$out[] = array(
+				'id' => max(0, (int) ($p['id'] ?? 0)),
+				'name' => dol_trunc($name, 80, 'right', 'UTF-8', 1),
+				'photo' => self::localUrl((string) ($p['photo'] ?? '')),
+				'color' => preg_match('/^#[0-9a-f]{6}$/i', $color) ? strtolower($color) : '',
+				'owner' => !empty($p['owner']),
+				'answer' => (int) ($p['answer'] ?? 1) === 2 ? 2 : 1,
+				'me' => (int) ($p['id'] ?? 0) > 0 && is_object($user) && (int) $p['id'] === (int) $user->id,
+			);
+		}
+
+		return $out;
+	}
+
+	/**
+	 * Piece linked to an event of a module (1.171.0): its kind (name), its ref and an address of this site
+	 *
+	 * @param mixed $o Declared
+	 * @return array{type:string,name:string,ref:string,url:string}|null
+	 */
+	public static function cleanObject($o)
+	{
+		if (!is_array($o)) {
+			return null;
+		}
+		$ref = dol_trunc(trim(dol_string_nohtmltag((string) ($o['ref'] ?? ''))), 60, 'right', 'UTF-8', 1);
+		$url = self::localUrl((string) ($o['url'] ?? ''));
+
+		return $ref !== '' && $url !== '' ? array(
+			'type' => preg_match('/^[a-z0-9_]{1,40}$/', (string) ($o['type'] ?? '')) ? (string) $o['type'] : 'module',
+			'name' => dol_trunc(trim(dol_string_nohtmltag((string) ($o['name'] ?? ''))), 60, 'right', 'UTF-8', 1),
+			'ref' => $ref,
+			'url' => $url,
+		) : null;
 	}
 
 	/**

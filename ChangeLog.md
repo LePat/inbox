@@ -9,6 +9,15 @@
   - the row hovered stays the same element when the tree is drawn again; a folder without subfolders no longer
     draws the tree again after 600 ms of hover.
 
+- FIX: an attachment dragged onto the drop area of a card of Dolibarr, in another window or tab, is added :   1.171.1
+  - the browser gave the page no file: Dolibarr received an empty form (and Dolibarr 23 still said it was added).
+  - the page fetches the file with the session then drops it as a real file; same origin and clean files only.
+
+- NEW: the agenda panel shows what to do, who shares an event, its progress and the piece it is linked to :   1.171.0
+  - an icon of the type before the label (call, mail, meeting...), in its colour; photos of the people under the hour.
+  - a progress between 0 and 100 % as a ring around the case « done » and its value before the thirdparty.
+  - an icon of the kind of the linked piece (or project) beside the mail: its ref in the bubble, its card on a click.
+
 - FIX: the templates of a piece inserted in a writing are offered at once :   1.170.4
   - the list of the templates, read at the first opening of its menu, was kept: a piece inserted after it did not
     add its templates (those of a proposal) until the writing was closed.

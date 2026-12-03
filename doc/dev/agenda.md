@@ -101,7 +101,11 @@ mailbox.
 and the native `events` and `late`): add yours in `$this->results['events']` and `['late']`; return 1 to replace the
 native ones. Fields: `id`, `source` (your module), `label`, `start`, `end` (timestamps), `allday`, `percent` (-1
 without progress), `location`, `color` (`#rrggbb`), `thirdparty` (`id`, `name`), `url` (of this site), `messageId`,
-`answer` (1 accepted, 2 maybe), `todo` (1.163.0, see below). Anything else is dropped; inbox never ticks an event of
+`answer` (1 accepted, 2 maybe), `todo` (1.163.0, see below), `kind` (1.171.0: `label` and `icon`, one of `phone`, `mail`, `meeting`,
+`travel`, `event`, `video`, `presentation`, `booth`, `note`, `service`, `tool`, `delivery`, `place`, `document`, `task`,
+`reminder`), `people` (1.171.0: list of `id`, `name`, `photo` (an
+address of this site), `color`, `owner`, `answer`), `object` (1.171.0: `type`, `name` of its kind, `ref`, `url` of this
+site, the piece the event is linked to). Anything else is dropped; inbox never ticks an event of
 a module (its clicks go to your JS hooks).
 
 **Something left to do on an event** (1.163.0, capability `agenda_todo`): give `todo` => `array('label' => ..., 'url'

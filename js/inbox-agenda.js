@@ -354,26 +354,127 @@
 			html += '<div class="ibx-agenda__foot"><button type="button" class="ibx-btn ibx-btn--ghost ibx-btn--sm ibx-js-agaction" data-action="openAll">' + th('InboxAgendaOpenAll') + ic('external') + '</button></div>';
 		}
 		body.innerHTML = html;
+		hydratePhotos(body);
 	}
 
 	function nowLine() {
 		return '<li class="ibx-agenda__now" aria-label="' + th('InboxAgendaNow', hour(Date.now() / 1000)) + '"><span>' + esc(hour(Date.now() / 1000)) + '</span></li>';
 	}
 
+	/** Percentage as the language writes it (« 40 % », « 40% ») */
+	function pct(n) {
+		return (n / 100).toLocaleString(locale(), { style: 'percent', maximumFractionDigits: 0 });
+	}
+
+	function initials(name) {
+		const parts = String(name || '?').trim().split(/[\s.@_-]+/).filter(Boolean);
+		return ((parts[0] || '?')[0] + (parts.length > 1 ? parts[1][0] : '')).toUpperCase();
+	}
+	function hue(text) {
+		let h = 0;
+		for (const c of String(text || '')) {
+			h = (h * 31 + c.charCodeAt(0)) % 360;
+		}
+		return h;
+	}
+
+	/** Icon of the piece of an event by its type, the generic piece for a type of a module */
+	const PIECE_ICONS = {
+		propal: 'piece-propal', supplier_proposal: 'piece-propal', order: 'piece-order', order_supplier: 'piece-order',
+		invoice: 'piece-invoice', invoice_supplier: 'piece-invoice', shipping: 'piece-shipping', contract: 'piece-contract',
+		fichinter: 'piece-intervention', ticket: 'piece-ticket', project: 'piece-project',
+	};
+
+	/** An avatar; the ring of the colour of the user only in the list, the small stack of a line stays plain */
+	function avatarHtml(p, withRing) {
+		const ring = withRing && /^#[0-9a-f]{6}$/.test(p.color || '') ? p.color : '';
+		return '<span class="ibx-avatar ibx-avatar--xs' + (p.me ? ' is-me' : '') + (+p.answer === 2 ? ' is-maybe' : '') + (ring ? ' ibx-avatar--ring' : '')
+			+ (p.photo ? ' ibx-js-agphoto" data-photo="' + esc(p.photo) : '') + '" style="--ibx-avatar-h:' + hue('u' + (p.id || p.name)) + (ring ? ';--ibx-avatar-ring:' + ring : '') + '" aria-hidden="true">'
+			+ esc(initials(p.name)) + '</span>';
+	}
+
+	let peopleSeq = 0;
+	/**
+	 * People of an event (1.171.0): a small stack, the owner first, shown only when the event is shared or belongs to
+	 * someone else (alone on it, the user is never shown). The stack is a button: hover, focus, click or touch show
+	 * the list of the names and their answers (bubble of inbox, .ibx-infotip)
+	 */
+	function peopleHtml(e) {
+		const list = Array.isArray(e.people) ? e.people.filter(p => p && p.name) : [];
+		if (!list.length || (list.length === 1 && list[0].me)) {
+			return '';
+		}
+		const MAX = 3;
+		const id = 'ibx-agppl' + (++peopleSeq);
+		const role = p => [p.owner ? t('InboxAgendaOwner') : '', +p.answer === 2 ? t('InboxAgendaMaybe') : ''].filter(Boolean).join(', ');
+		const names = list.map(p => p.name + (role(p) ? ' (' + role(p) + ')' : '')).join(', ');
+		return '<span class="ibx-infotip ibx-infotip--float ibx-agenda__people">'
+			+ '<button type="button" class="ibx-infotip__btn ibx-assignees" aria-label="' + th('InboxAgendaPeople', names) + '" aria-describedby="' + id + '" aria-expanded="false">'
+			+ list.slice(0, MAX).map(p => avatarHtml(p, false)).join('')
+			+ (list.length > MAX ? '<span class="ibx-assignees__more" aria-hidden="true">+' + (list.length - MAX) + '</span>' : '')
+			+ '</button>'
+			+ '<span class="ibx-infotip__pop" role="tooltip" id="' + id + '" hidden><b>' + th('InboxAgendaPeopleTitle') + '</b>'
+			+ '<span class="ibx-agenda__peoplelist">' + list.map(p => '<span class="ibx-agenda__person">' + avatarHtml(p, true) + '<span>' + esc(p.name)
+				+ (role(p) ? ' <span class="ibx-agenda__role">' + esc(role(p)) + '</span>' : '') + '</span></span>').join('') + '</span>'
+			+ '</span></span>';
+	}
+
+	/** Photos of the people: loaded aside, shown once there (the initials stay when there is none) */
+	function hydratePhotos(root) {
+		$$('.ibx-js-agphoto:not([data-done])', root).forEach(el => {
+			el.dataset.done = '1';
+			const img = new Image();
+			img.onload = () => {
+				el.style.backgroundImage = 'url("' + img.src + '")';
+				el.classList.add('has-picture');
+			};
+			img.src = el.dataset.photo;
+		});
+	}
+
 	function line(e, o) {
 		const todo = +e.percent >= 0 && +e.percent < 100;
 		const done = +e.percent === 100;
+		// Progress between 0 and 100 (1.171.0): a ring around the box and the value under the label; 0 shows nothing
+		const part = todo && +e.percent > 0;
 		const when = o.late ? shortDay(e.start) : (e.allday ? t('InboxAgendaAllDay') : hour(e.start));
+		// What there is to do (1.171.0): the icon of the kind of the event (call, mail, meeting...) in the colour of its
+		// type, its name before the label for the bubble and the screen readers
+		const kind = e.kind && e.kind.icon ? e.kind : null;
+		const kindIcon = kind
+			? '<span class="ibx-agenda__kind"' + (e.color ? ' style="--ibx-agenda-kind:' + esc(e.color) + '"' : '') + ' aria-hidden="true">' + ic('kind-' + kind.icon) + '</span>'
+			: '';
+		const kindText = kind && kind.label ? '<span class="ibx-sr-only">' + esc(kind.label) + ' : </span>' : '';
 		const key = esc(String(e.source || 'dolibarr')) + '|' + esc(String(e.id));
-		const box = todo || done
+		let box = todo || done
 			? '<input type="checkbox" class="ibx-agenda__check ibx-js-agdone"' + (done ? ' checked' : '') + (e.canDone ? '' : ' disabled') + ' aria-label="' + th(done ? 'InboxAgendaUndone' : 'InboxAgendaDone', e.label) + '">'
-			: '<span class="ibx-agenda__dot" style="' + (e.color ? '--ibx-agenda-dot:' + esc(e.color) : '') + '" aria-hidden="true"></span>';
-		const sub = [e.thirdparty && e.thirdparty.name ? esc(e.thirdparty.name) : '', e.location ? ic('map-pin') + esc(e.location) : ''].filter(Boolean).join(' · ');
-		return '<li class="ibx-agenda__item' + (done ? ' is-done' : '') + (o.past ? ' is-past' : '') + (+e.answer === 2 ? ' is-maybe' : '') + '" data-key="' + key + '">'
-			+ box + '<span class="ibx-agenda__when">' + esc(when) + '</span>'
-			+ '<button type="button" class="ibx-agenda__label ibx-js-agaction" data-action="open" title="' + esc(e.label) + (+e.answer === 2 ? ' (' + th('InboxAgendaMaybe') + ')' : '') + '">' + esc(e.label) + '</button>'
-			+ (e.mail && +e.mail.mail > 0 ? '<button type="button" class="ibx-btn ibx-btn--icon ibx-btn--sm ibx-agenda__mail ibx-js-agaction" data-action="openMail" title="' + th('InboxAgendaOpenMail') + '" aria-label="' + th('InboxAgendaOpenMail') + '">' + ic('mail') + '</button>' : '')
+			// An event with a kind shows its icon before the label: no dot then, the column stays for the alignment
+			: (kind ? '<span aria-hidden="true"></span>' : '<span class="ibx-agenda__dot" style="' + (e.color ? '--ibx-agenda-dot:' + esc(e.color) : '') + '" aria-hidden="true"></span>');
+		if (part) {
+			box = '<span class="ibx-agenda__ring" style="--ibx-agenda-pct:' + Math.round(+e.percent) + '">' + box + '</span>';
+		}
+		// The piece (1.171.0): an icon of its type beside the mail, its kind and ref in the bubble (hover and focus)
+		const objName = e.object && e.object.ref && e.object.url ? (e.object.name ? e.object.name + ' ' : '') + e.object.ref : '';
+		const obj = objName
+			? '<button type="button" class="ibx-btn ibx-btn--icon ibx-btn--sm ibx-agenda__obj ibx-js-agaction" data-action="openObject" title="' + th('InboxAgendaOpenObject', objName) + '" aria-label="' + th('InboxAgendaOpenObject', objName) + '">'
+				+ ic(PIECE_ICONS[e.object.type] || 'piece') + '</button>'
+			: '';
+		const mailBtn = e.mail && +e.mail.mail > 0
+			? '<button type="button" class="ibx-btn ibx-btn--icon ibx-btn--sm ibx-agenda__mail ibx-js-agaction" data-action="openMail" title="' + th('InboxAgendaOpenMail') + '" aria-label="' + th('InboxAgendaOpenMail') + '">' + ic('mail') + '</button>'
+			: '';
+		const sub = [
+			part ? '<span class="ibx-agenda__pct" title="' + th('InboxAgendaProgress', pct(+e.percent)) + '">' + esc(pct(+e.percent)) + '</span>' : '',
+			e.thirdparty && e.thirdparty.name ? '<span class="ibx-agenda__part">' + esc(e.thirdparty.name) + '</span>' : '',
+			e.location ? '<span class="ibx-agenda__part">' + ic('map-pin') + esc(e.location) + '</span>' : '',
+		].filter(Boolean).join('<span class="ibx-agenda__sep" aria-hidden="true">·</span>');
+		const people = peopleHtml(e);
+		return '<li class="ibx-agenda__item' + (done ? ' is-done' : '') + (o.past ? ' is-past' : '') + (+e.answer === 2 ? ' is-maybe' : '') + (people || sub ? ' has-sub' : '') + '" data-key="' + key + '">'
+			+ box + '<span class="ibx-agenda__when">' + esc(when) + '</span>' + kindIcon
+			+ '<button type="button" class="ibx-agenda__label ibx-js-agaction" data-action="open" title="' + (kind && kind.label ? esc(kind.label) + ' · ' : '') + esc(e.label) + (+e.answer === 2 ? ' (' + th('InboxAgendaMaybe') + ')' : '') + '">' + kindText + esc(e.label) + '</button>'
+			// Jumps to what the event is about: its piece, its mail
+			+ (obj || mailBtn ? '<span class="ibx-agenda__jumps">' + obj + mailBtn + '</span>' : '')
 			+ (sub ? '<span class="ibx-agenda__sub">' + sub + '</span>' : '')
+			+ people
 			// Something left to do, declared by its module (1.163.0): its page in a window
 			+ (e.todo && e.todo.label ? '<span class="ibx-agenda__todo"><button type="button" class="ibx-btn ibx-btn--sm ibx-btn--primary ibx-js-agaction" data-action="todo">' + esc(e.todo.label) + '</button></span>' : '')
 			+ '</li>';
@@ -417,7 +518,7 @@
 	/**
 	 * An action of the panel: a module may take it over (hook inbox:agenda:action, then the page it declared), else
 	 * inbox does it
-	 * @param {string} action create, open, openAll, done, undone, openMail, or the key of a button of a module
+	 * @param {string} action create, open, openAll, done, undone, openMail, openObject, or the key of a button of a module
 	 * @param {object|null} event
 	 */
 	async function run(action, event) {
@@ -445,6 +546,10 @@
 			openPage('create', createUrl(mail), t('InboxAgendaNewEvent'));
 		} else if (action === 'open' && event && event.url) {
 			openPage('open', event.url, event.label);
+		} else if (action === 'openObject' && event && event.object && event.object.url) {
+			// The piece of the event (a proposal, an order...) in a window, without the menus of Dolibarr
+			const u = String(event.object.url);
+			openPage('object', u + (u.indexOf('dol_hide_topmenu') < 0 ? (u.indexOf('?') >= 0 ? '&' : '?') + 'dol_hide_topmenu=1&dol_hide_leftmenu=1' : ''), event.object.ref);
 		} else if (action === 'openAll' && spaceUrl()) {
 			I.go('#/agenda');
 		} else if (action === 'todo' && event && event.todo && event.todo.url) {

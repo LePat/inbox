@@ -1445,6 +1445,8 @@ textarea.ibx-field { min-height: 6rem; padding: var(--ibx-s2); resize: vertical;
 /* Below, near the right edge of the window: aligned on the right of the button (the arrow stays on it) */
 .ibx-tooltip--bottom.ibx-tooltip--end::after { left: auto; right: 0; transform: translateY(-4px); }
 .ibx-tooltip--bottom.ibx-tooltip--end:hover::after, .ibx-tooltip--bottom.ibx-tooltip--end:focus-visible::after { transform: none; }
+/* A bubble inside a narrow box that cuts what goes out (agenda panel): on several lines rather than out of the box */
+.ibx-tooltip--wrap::after { white-space: normal; width: max-content; max-width: 14rem; }
 /* On the left */
 .ibx-tooltip--left::after { right: calc(100% + var(--ibx-tip-arrow) + 2px); top: 50%; transform: translate(4px, -50%); }
 .ibx-tooltip--left::before { right: calc(100% - var(--ibx-tip-arrow) + 2px); top: 50%; transform: translateY(-50%); border-left-color: var(--ibx-tip-bg); }
@@ -3324,20 +3326,67 @@ p.ibx-protect__fp { font-size: 1.25rem; text-align: center; padding: var(--ibx-s
 .ibx-agenda__group--late .ibx-agenda__day { color: var(--ibx-danger); }
 .ibx-agenda__group--today .ibx-agenda__day { color: var(--ibx-accent); }
 .ibx-agenda__list { list-style: none; margin: 0; padding: 0; }
-.ibx-agenda__item { display: grid; grid-template-columns: 1.125rem auto minmax(0, 1fr) auto; column-gap: var(--ibx-s2); align-items: center; padding: 0.3125rem var(--ibx-s3); border-left: 3px solid transparent; }
+/* Columns: case, hour, kind of the event (1.171.0), label (and the thirdparty under it), jumps */
+.ibx-agenda__item { display: grid; grid-template-columns: 1.125rem auto 0.875rem minmax(0, 1fr) auto; column-gap: var(--ibx-s2); align-items: center; padding: 0.3125rem var(--ibx-s3); border-left: 3px solid transparent; }
 .ibx-agenda__item:hover { background: var(--ibx-bg-hover); }
 .ibx-agenda__check { margin: 0; width: 0.9375rem; height: 0.9375rem; accent-color: var(--ibx-accent); cursor: pointer; }
 .ibx-agenda__check:disabled { cursor: default; }
 .ibx-agenda__dot { justify-self: center; width: 0.5rem; height: 0.5rem; border-radius: 50%; background: var(--ibx-agenda-dot, var(--ibx-text-faint)); }
-.ibx-agenda__when { font-size: var(--ibx-fs-sm); font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.ibx-agenda__label { min-width: 0; padding: 0; border: 0; background: none; color: var(--ibx-text); font: inherit; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+.ibx-agenda__when { font-size: var(--ibx-fs-sm); font-weight: 500; color: var(--ibx-text-muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ibx-agenda__label { grid-column: 4; grid-row: 1; min-width: 0; padding: 0; border: 0; background: none; color: var(--ibx-text); font: inherit; font-weight: 600; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
 .ibx-agenda__label:hover, .ibx-agenda__label:focus-visible { text-decoration: underline; }
-.ibx-agenda__mail { grid-column: 4; }
+/* Kind of the event (1.171.0): what there is to do (call, mail, meeting...), in a column of its own just before the
+ * label, in the colour of its type, lighter in dark */
+.ibx-agenda__kind { grid-column: 3; grid-row: 1; justify-self: center; color: var(--ibx-agenda-kind, var(--ibx-text-muted)); }
+.ibx-agenda__kind .ibx-icon { display: block; width: 0.875rem; height: 0.875rem; }
+:root[data-ibx-theme="dark"] .ibx-agenda__kind[style] { color: color-mix(in srgb, var(--ibx-agenda-kind) 65%, #fff); }
+@media (prefers-color-scheme: dark) {
+	:root:not([data-ibx-theme="light"]):not([data-ibx-theme="contrast"]) .ibx-agenda__kind[style] { color: color-mix(in srgb, var(--ibx-agenda-kind) 65%, #fff); }
+}
+.ibx-agenda__mail { grid-column: 5; }
+/* Jumps of an event (1.171.0): its piece and its mail, quiet icons until the pointer or the focus comes */
+.ibx-agenda__jumps { grid-column: 5; grid-row: 1; display: inline-flex; gap: 0.125rem; }
+.ibx-agenda__jumps .ibx-btn { color: var(--ibx-text-muted); }
+.ibx-agenda__jumps .ibx-btn:hover, .ibx-agenda__jumps .ibx-btn:focus-visible { color: var(--ibx-text); }
+/* Two lines (what to do, then for whom): more air between the events, a little between their lines */
+.ibx-agenda__item.has-sub { row-gap: 0.125rem; padding-top: 0.5rem; padding-bottom: 0.5rem; }
 /* Something left to do on an event (1.163.0), under its label */
-.ibx-agenda__todo { grid-column: 3 / -1; padding-top: 0.25rem; }
+.ibx-agenda__todo { grid-column: 4 / -1; padding-top: 0.25rem; }
 .ibx-agenda__todo .ibx-btn { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ibx-agenda__sub { grid-column: 3 / 5; font-size: var(--ibx-fs-sm); color: var(--ibx-text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Grey line: the names (thirdparty, place) shorten first, the progress and the ref of the piece stay whole */
+.ibx-agenda__sub { grid-column: 4 / 6; align-self: start; display: flex; align-items: baseline; min-width: 0; font-size: var(--ibx-fs-sm); color: var(--ibx-text-muted); white-space: nowrap; }
+.ibx-agenda__part { flex: 0 1 auto; min-width: 1.5rem; overflow: hidden; text-overflow: ellipsis; }
+.ibx-agenda__sep { flex: none; padding: 0 0.25rem; }
+.ibx-agenda__sub > .ibx-agenda__pct { flex: none; }
 .ibx-agenda__sub .ibx-icon { width: 0.75rem; height: 0.75rem; vertical-align: -0.0625rem; margin-right: 0.125rem; }
+/* People of a shared event (1.171.0): a small stack under the hour (the case stays alone in its column), beside the
+ * line of the thirdparty, which stays close to the label; the user alone is never shown. A button: its list opens on
+ * hover, focus or touch */
+.ibx-agenda__people { grid-column: 2; grid-row: 2; justify-self: start; align-self: start; }
+.ibx-agenda__people > .ibx-infotip__btn { display: inline-flex; align-items: center; width: auto; height: auto; padding: 0; gap: 0; border-radius: 999px; cursor: pointer; }
+.ibx-agenda__people > .ibx-infotip__btn:focus-visible { outline: 2px solid var(--ibx-accent); outline-offset: 1px; }
+.ibx-agenda__people .ibx-avatar--xs { border-color: var(--ibx-bg-sunken); }
+.ibx-agenda__item:hover .ibx-agenda__people .ibx-avatar--xs { border-color: var(--ibx-bg-hover); }
+.ibx-agenda__people .ibx-avatar + .ibx-avatar { margin-left: -0.1875rem; }
+.ibx-agenda__people .ibx-avatar.is-maybe { opacity: .55; }
+.ibx-agenda__peoplelist { display: grid; gap: 0.375rem; }
+.ibx-agenda__person { display: flex; align-items: center; gap: var(--ibx-s2); }
+.ibx-agenda__person .ibx-avatar--xs { border: 0; }
+.ibx-agenda__role { opacity: .75; }
+/* Progress between 0 and 100: a ring around the box, filled clockwise */
+.ibx-agenda__ring { display: inline-grid; place-items: center; justify-self: center; width: 1.125rem; height: 1.125rem; border-radius: 50%;
+	background: conic-gradient(var(--ibx-accent) calc(var(--ibx-agenda-pct, 0) * 1%), var(--ibx-border) 0); }
+.ibx-agenda__ring > .ibx-agenda__check { width: 0.8125rem; height: 0.8125rem; }
+.ibx-agenda__pct { font-weight: 600; font-variant-numeric: tabular-nums; color: var(--ibx-text); }
+/* Touch: targets large enough for a finger */
+@media (pointer: coarse) {
+	.ibx-agenda__check { width: 1.25rem; height: 1.25rem; }
+	.ibx-agenda__ring { width: 1.5rem; height: 1.5rem; }
+	.ibx-agenda__ring > .ibx-agenda__check { width: 1.125rem; height: 1.125rem; }
+	.ibx-agenda__item { grid-template-columns: 1.5rem auto 0.875rem minmax(0, 1fr) auto; }
+	.ibx-agenda__jumps .ibx-btn { min-width: 2.25rem; min-height: 2.25rem; }
+	.ibx-agenda__people > .ibx-infotip__btn { padding: 0.5rem 0.25rem; margin: -0.375rem 0; }
+}
 .ibx-agenda__item.is-done .ibx-agenda__label { text-decoration: line-through; color: var(--ibx-text-muted); }
 .ibx-agenda__item.is-past { opacity: .7; }
 /* « Maybe »: dashed, as in the agendas that show the answers */

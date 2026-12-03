@@ -1388,6 +1388,7 @@
 	 *   hide what the pointer crosses;
 	 * - names of the attachments of a writing: the chip cuts the name, the bubble gives it whole;
 	 * - line « Assigned to » of the mail read: « Assign me » tells its Space shortcut;
+	 * - icons of the jumps of an event of the agenda panel (its piece, its mail): kind and ref of the piece;
  * - a button that opens a menu: no bubble while its menu is open (aria-expanded), and none at all on the « ⋯ »
 	 *   buttons (no title: their dots say it).
 	 * The title moves to data-title at the first hover or focus, with the side that keeps the bubble inside the
@@ -1434,6 +1435,14 @@
 			}
 			el.classList.remove(...SIDES);
 			el.classList.toggle('ibx-tooltip--end', below && r.right > window.innerWidth - 110);
+			// Icons of an event of the agenda panel (1.171.0): the panel cuts what goes out of it, and a bubble aside
+			// is wider than it; below, ending at the right of the button, on several lines when needed
+			const agenda = !!el.closest('.ibx-agenda__jumps');
+			el.classList.toggle('ibx-tooltip--wrap', agenda);
+			if (agenda) {
+				side = 'ibx-tooltip--bottom';
+				el.classList.add('ibx-tooltip--end');
+			}
 			// Name of an attachment of a writing (full name, the chip cuts it): above, on the side of the chip
 			// that leaves room inside the window of the writing, which scrolls and would cut a centered bubble
 			const att = el.closest('.ibx-compose__atts');
@@ -1463,7 +1472,7 @@
 		};
 		const target = e => {
 			const el = e.target && e.target.closest ? e.target.closest('button[title], a[title], [role="button"][title], button[data-title], a[data-title], .ibx-compose__attname[title], .ibx-compose__attname[data-title]') : null;
-			return el && el.closest('.ibx-bulkbar, .ibx-readhead__actions, .ibx-pane__head, .ibx-menu, .ibx-compose__atts, .ibx-assignline') ? el : null;
+			return el && el.closest('.ibx-bulkbar, .ibx-readhead__actions, .ibx-pane__head, .ibx-menu, .ibx-compose__atts, .ibx-assignline, .ibx-agenda__jumps') ? el : null;
 		};
 		['pointerover', 'focusin'].forEach(ev => document.addEventListener(ev, e => {
 			if (e.pointerType === 'touch') {

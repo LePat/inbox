@@ -22,6 +22,21 @@ of Dolibarr only (`llx_actioncomm`, the user owner or attendee who did not decli
 (type `systemauto`) nor the records of mails (`AC_EMAIL`, `AC_EMAIL_IN`, `AC_FAX`, `AC_INBOX_BOUNCE`). Right
 « read his events » of the Agenda module; « create his events » for the case « done ».
 
+Each line shows (1.171.0):
+- the kind of the event before its label, as an icon in the colour of its type (name of the type in the bubble):
+  phone call, mail, meeting, intervention on site (travel), conference, booth, other; a type of your own takes the
+  icon of the picto chosen in the dictionary of the types of events (phone, envelope, note, video, truck, tools,
+  user-cog...), else the icon of an event;
+- first line: the hour, the label (what to do), and on the right the icon of the piece the event is linked to and
+  the mail; second line: the thirdparty on the whole width;
+- the people of the event, the owner first then the attendees who did not decline (a « maybe » is lighter), as a
+  small stack of photos under the hour; nothing when the user is alone on it; hover, focus or a touch
+  on the stack lists the names and the answers;
+- a progress between 0 and 100 % as a ring around the case « done » and the value in the grey line (0 shows nothing);
+- the piece the event is linked to (proposal, order, invoice, project...), else its project, as an icon of its kind:
+  its kind and ref in the bubble, a click opens its card in a window. Only the pieces the user may read (right of
+  their module, projects he sees); none for an external user.
+
 ## Pages of modules opened from a mail
 
 A module opens its pages from a mail (actions of the mail, panel) with a token of one use (`{ctx}`, 1.127.0): the
