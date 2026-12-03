@@ -587,7 +587,8 @@ class InboxTemplates
 		$xpath = new DOMXPath($doc);
 		foreach (iterator_to_array($xpath->query('//@*')) as $attr) {
 			if (strpos($attr->value, '__') !== false && $values !== null) {
-				$attr->value = self::fill($attr->value, $values);
+				// setAttribute(): writing DOMAttr::$value reads entities, a « & » in a value (query of a link) emptied it
+				$attr->ownerElement->setAttribute($attr->nodeName, self::fill($attr->value, $values));
 			}
 		}
 		foreach (iterator_to_array($xpath->query('//text()')) as $text) {

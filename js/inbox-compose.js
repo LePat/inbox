@@ -2702,6 +2702,8 @@
 				if (res.piece) {
 					addRecordPiece(w, res.piece);
 				}
+				// The piece joins the linked pieces: its templates are offered from now on
+				w.templates = null;
 				w.changed();
 				return true;
 			} }],
