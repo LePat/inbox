@@ -432,6 +432,8 @@ html.ibx-html--app, html.ibx-html--app body { overflow: hidden; }
 /* A view dragged among the views: the line where it goes (1.34.0) */
 .ibx-tree__row.is-dropbefore { box-shadow: inset 0 2px 0 var(--ibx-accent); }
 .ibx-tree__row.is-dropafter { box-shadow: inset 0 -2px 0 var(--ibx-accent); }
+/* During a drag the pointer reaches the row itself, kept when the tree is drawn again (renderTree, js/inbox-mail.js) */
+.ibx-pane--folders.is-dragging .ibx-tree__row *, .ibx-pane--folders.is-dragging .ibx-tree__chip * { pointer-events: none; }
 .ibx-tree__row[data-vview][draggable="true"] { cursor: grab; }
 .ibx-tree__row.is-droptarget .ibx-tree__icon, .ibx-tree__row.is-droptarget .ibx-tree__twisty { color: inherit; }
 .ibx-tree__row.is-droptarget .ibx-count { color: var(--ibx-accent); background: var(--ibx-on-accent); }

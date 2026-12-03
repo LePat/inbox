@@ -1,5 +1,10 @@
 # CHANGELOG INBOX FOR [DOLIBARR ERP CRM](https://www.dolibarr.org)
 
+- FIX: a mail dropped on a folder of the tree without moving the mouse any more is moved into it :   1.171.2
+  - the tree drawn again during the drag (folder opened by the hover, counters) lost the drop, the folder lit.
+  - the row hovered stays the same element when the tree is drawn again; a folder without subfolders no longer
+    draws the tree again after 600 ms of hover.
+
 - FIX: the templates of a piece inserted in a writing are offered at once :   1.170.4
   - the list of the templates, read at the first opening of its menu, was kept: a piece inserted after it did not
     add its templates (those of a proposal) until the writing was closed.

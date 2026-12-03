@@ -423,7 +423,36 @@
 		});
 	}
 
+	/** Rows of the tree a drag can be dropped on, the row hovered kept while the tree is drawn again */
+	const DRAG_ROWS = '[data-folder], [data-vview], .ibx-tree__row--account[data-account]';
+	/**
+	 * The tree drawn again, the row under a drag kept as the same element.
+	 * Chrome sends the drop to the element of the last dragover: when the tree is drawn again (a folder opened by the
+	 * drag, counters refreshed) and the mouse no longer moves, that element is out of the page, the drop is lost while
+	 * the folder looked ready. The row hovered takes the content of its new drawing in its place; its children do not
+	 * catch the pointer during a drag (.is-dragging, css/inbox.css), so the drag always aims at the row itself.
+	 */
 	function renderTree() {
+		const held = S.dragRow && S.dragRow.isConnected ? S.dragRow : null;
+		drawTree();
+		if (!held) {
+			return;
+		}
+		const sel = held.dataset.folder ? '[data-folder="' + held.dataset.folder + '"]'
+			: (held.dataset.vview ? '[data-vview="' + held.dataset.vview + '"]' : '.ibx-tree__row--account[data-account="' + held.dataset.account + '"]');
+		const fresh = $(sel, $('.ibx-pane--folders', S.el));
+		if (!fresh) {
+			S.dragRow = null;
+			return;
+		}
+		const marks = ['is-droptarget', 'is-dropbefore', 'is-dropafter'].filter(c => held.classList.contains(c));
+		Array.from(held.attributes).forEach(at => held.removeAttribute(at.name));
+		Array.from(fresh.attributes).forEach(at => held.setAttribute(at.name, at.value));
+		held.classList.add(...marks);
+		held.replaceChildren(...fresh.childNodes);
+		fresh.replaceWith(held);
+	}
+	function drawTree() {
 		// Unread counter of the tab (js/inbox-notify.js): summed again on the counters known here, at once
 		Dolibarr.executeHook('inbox:folders:counts', S.folders);
 		const pane = $('.ibx-pane--folders', S.el);
@@ -8400,6 +8429,23 @@
 	function bindDragDrop() {
 		const list = $('.ibx-pane--list .ibx-pane__body', S.el);
 		const tree = $('.ibx-pane--folders', S.el);
+		// Any drag over the tree (mails, folders, views, files): the row hovered is kept by renderTree(), the children
+		// of the rows let the pointer through to it
+		const dragOff = () => {
+			S.dragRow = null;
+			tree.classList.remove('is-dragging');
+		};
+		tree.addEventListener('dragover', e => {
+			tree.classList.add('is-dragging');
+			S.dragRow = (e.target.closest && e.target.closest(DRAG_ROWS)) || null;
+		}, true);
+		tree.addEventListener('dragleave', e => {
+			if (!tree.contains(e.relatedTarget)) {
+				dragOff();
+			}
+		}, true);
+		tree.addEventListener('drop', () => setTimeout(dragOff, 0), true);
+		document.addEventListener('dragend', dragOff, true);
 		list.addEventListener('dragstart', e => {
 			const row = e.target.closest && e.target.closest('[data-mail]');
 			if (!row || e.target.closest('th')) {
@@ -8597,12 +8643,13 @@
 				dragTip('');
 				return;
 			}
-			// A folder (or a mailbox) folded and hovered 600 ms opens
+			// A folder (or a mailbox) folded and hovered 600 ms opens; a folder without subfolders has nothing to
+			// open: the tree is not drawn again for it
 			const key = row.dataset.folder ? 'f' + row.dataset.folder : 'a' + row.dataset.account;
 			if (hover.id !== key) {
 				clearTimeout(hover.timer);
 				hover = { id: key, timer: setTimeout(() => {
-					if (setOpen(key, true, false)) {
+					if (row.querySelector('[data-toggle="' + key + '"]') && setOpen(key, true, false)) {
 						renderTree();
 					}
 				}, 600) };
