@@ -375,14 +375,22 @@
 		const mine = a => (order.length ? 0 : (a.personal ? 0 : 1));
 		(S.accounts || []).sort((a, b) => (mine(a) - mine(b)) || (at(a) - at(b)) || String(a.label || a.email).localeCompare(String(b.label || b.email)));
 	}
-	async function loadTree() {
+	/** @param {boolean} again Read a second time (protected mailbox unlocked while the first answer was on its way) */
+	async function loadTree(again = false) {
 		// The virtual views with the tree (never blocking it)
-		api('view', 'list').then(r => {
-			S.vviews = r.views || [];
-			renderTree();
-			refreshVcounts();
-		}).catch(() => {});
+		if (!again) {
+			api('view', 'list').then(r => {
+				S.vviews = r.views || [];
+				renderTree();
+				refreshVcounts();
+			}).catch(() => {});
+		}
 		const res = await api('folder', 'tree');
+		// A protected mailbox told locked although this browser already unlocked it in silence: the tree was asked
+		// before the unlocking, whose state came first (inbox:protect:state found no tree yet). Read again, once
+		if (!again && I.protect && (res.accounts || []).some(a => a.locked && (I.protect.byId(a.id) || {}).unlocked)) {
+			return loadTree(true);
+		}
 		S.accounts = res.accounts || [];
 		S.admin = !!res.admin;
 		S.marks = S.marks || {};

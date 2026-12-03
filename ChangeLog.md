@@ -1,5 +1,9 @@
 # CHANGELOG INBOX FOR [DOLIBARR ERP CRM](https://www.dolibarr.org)
 
+- FIX: a protected mailbox unlocked in silence at the login is no longer shown locked in the tree :   1.171.3
+  - the tree asked before the unlocking came back after it: drawn locked, the button « Unlock » needed.
+  - the tree is read again once when this browser already unlocked a mailbox the answer tells locked.
+
 - FIX: a mail dropped on a folder of the tree without moving the mouse any more is moved into it :   1.171.2
   - the tree drawn again during the drag (folder opened by the hover, counters) lost the drop, the folder lit.
   - the row hovered stays the same element when the tree is drawn again; a folder without subfolders no longer
