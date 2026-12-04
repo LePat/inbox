@@ -3667,6 +3667,13 @@ InboxSideClose = Spalte schließen
 InboxInviteKnown = Bereits in Ihrem Kalender
 InboxInviteKnownHelp = Ihre Antwort wird im Kalender von Dolibarr gespeichert, aus diesem Postfach wird keine E-Mail gesendet.
 InboxInviteKnownOpen = Termin öffnen
+InboxInviteBadgeThey_ACCEPTED = %s hat zugesagt
+InboxInviteBadgeThey_TENTATIVE = %s kommt vielleicht
+InboxInviteBadgeThey_DECLINED = %s hat abgesagt
+InboxInviteBadgeUpdated = Aktualisiert
+InboxInviteBadgeCancelled = Abgesagt
+InboxInviteBadgePast = Vergangen
+InboxInviteBadgeAnsweredOn = Geantwortet am %s
 
 # DMARC aggregate reports (1.111.0)
 InboxDmarcReport = DMARC-Bericht

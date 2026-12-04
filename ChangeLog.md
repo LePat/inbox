@@ -1,5 +1,11 @@
 # CHANGELOG INBOX FOR [DOLIBARR ERP CRM](https://www.dolibarr.org)
 
+- NEW: the card of an invitation folds to its title and its date, a badge then tells the answer :   1.172.0
+  - folded at once when nothing is left to do (answered, past, answer of an attendee, cancel in the agenda);
+    open while an answer or an update of the agenda is awaited, folded with a short motion after answering.
+  - a click on the head folds or unfolds it, kept per mail in this browser; the date of the answer in a bubble.
+  - the dot of « Declined » is red again (it was grey).
+
 - FIX: a protected mailbox unlocked in silence at the login is no longer shown locked in the tree :   1.171.3
   - the tree asked before the unlocking came back after it: drawn locked, the button « Unlock » needed.
   - the tree is read again once when this browser already unlocked a mailbox the answer tells locked.

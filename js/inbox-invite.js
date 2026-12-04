@@ -19,6 +19,9 @@
  * - card of an invitation: when, where, organizer, attendees, conflicts with the agenda; Accept / Maybe / Decline
  *   (answer to the organizer unless unchecked, event in the agenda of Dolibarr if checked); update and cancel received;
  * - read receipt asked: « Send the receipt » / « Ignore », never automatic.
+ * The card folds to its head (1.172.0): folded at once when nothing is left to do (answered, past, answer of an
+ * attendee, cancel already in the agenda), a badge then says the answer; open when an answer or an update of the
+ * agenda is awaited. A fold or an unfold by hand is kept for that mail in this browser; an update opens it again.
  * Called by js/inbox-mail.js (I.mailExtrasHtml, I.bindMailExtras).
  */
 (function () {
@@ -65,8 +68,135 @@
 	}
 
 	function stateChip(partstat) {
-		const cls = partstat === 'ACCEPTED' ? 'ok' : (partstat === 'DECLINED' ? 'danger' : 'warning');
-		return '<span class="ibx-status ibx-status--' + cls + '">' + th('InboxPartstat_' + (PARTSTATS.includes(partstat) ? partstat : 'NEEDS-ACTION')) + '</span>';
+		return '<span class="ibx-status ibx-status--' + chipClass(partstat) + '">' + th('InboxPartstat_' + (PARTSTATS.includes(partstat) ? partstat : 'NEEDS-ACTION')) + '</span>';
+	}
+
+	function chipClass(partstat) {
+		return partstat === 'ACCEPTED' ? 'ok' : (partstat === 'DECLINED' ? 'error' : (partstat === 'TENTATIVE' ? 'warning' : 'none'));
+	}
+
+	// ---------- Fold (1.172.0) ----------
+	const FOLD_KEY = 'inbox-invite-fold';
+	const FOLD_MAX = 300;
+	let foldSeq = 0;
+
+	function foldMemory() {
+		try {
+			return JSON.parse(localStorage.getItem(I.scope(FOLD_KEY)) || '{}') || {};
+		} catch (e) {
+			return {};
+		}
+	}
+
+	/** A fold or an unfold by hand, kept per mail (the oldest choices dropped past FOLD_MAX) */
+	function rememberFold(id, folded) {
+		try {
+			const all = foldMemory();
+			delete all['m' + id];
+			all['m' + id] = folded ? 1 : 0;
+			const keys = Object.keys(all);
+			keys.slice(0, Math.max(0, keys.length - FOLD_MAX)).forEach(k => delete all[k]);
+			localStorage.setItem(I.scope(FOLD_KEY), JSON.stringify(all));
+		} catch (e) {
+			// Storage full or refused: the choice lasts until the mail is shown again
+		}
+	}
+
+	/** The agenda of Dolibarr is behind the invitation (updated or cancelled since): always shown open */
+	function isUpdated(inv) {
+		return inv.method !== 'REPLY' && !inv.known && !!(inv.agenda && inv.agenda.outdated);
+	}
+
+	/** Something is awaited from the user: an answer, or the agenda to bring up to date */
+	function needsAction(inv) {
+		if (inv.method === 'REPLY') {
+			return false;
+		}
+		if (inv.known) {
+			return !!(inv.known.attendee && !inv.cancelled && !inv.known.partstat);
+		}
+		if (isUpdated(inv)) {
+			return true;
+		}
+		if (inv.end && inv.end * 1000 < Date.now()) {
+			return false;
+		}
+		return !inv.cancelled && !inv.reply;
+	}
+
+	function isFolded(m) {
+		if (isUpdated(m.invite)) {
+			return false;
+		}
+		const mem = foldMemory()['m' + m.id];
+		return mem === undefined ? !needsAction(m.invite) : mem === 1;
+	}
+
+	/** Badge of the folded card: the answer (its date in a bubble), else what the invitation became */
+	function badgeHtml(inv) {
+		let cls = 'none';
+		let label = '';
+		let tipTitle = '';
+		let tipText = '';
+		const answer = partstat => {
+			cls = chipClass(partstat);
+			label = t('InboxPartstat_' + (PARTSTATS.includes(partstat) ? partstat : 'NEEDS-ACTION'));
+		};
+		if (inv.method === 'REPLY') {
+			const a = inv.attendees[0];
+			if (a) {
+				answer(a.partstat);
+				if (PARTSTATS.includes(a.partstat)) {
+					label = t('InboxInviteBadgeThey_' + a.partstat, a.name || a.email);
+				}
+				tipTitle = t('InboxInviteAnswer');
+				tipText = a.email;
+			} else {
+				label = t('InboxInviteAnswer');
+			}
+		} else if (inv.known) {
+			if (inv.known.partstat) {
+				answer(inv.known.partstat);
+				tipTitle = t('InboxInviteKnown');
+				tipText = t('InboxInviteKnownHelp');
+			} else {
+				cls = 'ok';
+				label = t('InboxInviteKnown');
+			}
+		} else if (isUpdated(inv)) {
+			cls = 'warning';
+			label = t('InboxInviteBadgeUpdated');
+		} else if (inv.cancelled) {
+			cls = 'error';
+			label = t('InboxInviteBadgeCancelled');
+		} else if (inv.reply) {
+			answer(inv.reply.partstat);
+			tipTitle = t('InboxInviteYourAnswer');
+			tipText = t('InboxInviteBadgeAnsweredOn', new Date(inv.reply.date * 1000).toLocaleString(locale(), { dateStyle: 'medium', timeStyle: 'short' }));
+		} else if (inv.end && inv.end * 1000 < Date.now()) {
+			label = t('InboxInviteBadgePast');
+		} else {
+			answer('NEEDS-ACTION');
+		}
+		const chip = '<span class="ibx-status ibx-status--' + cls + '">' + esc(label) + '</span>';
+		if (!tipTitle) {
+			return '<span class="ibx-invite__badge">' + chip + '</span>';
+		}
+		const id = 'ibx-invtip' + (++foldSeq);
+		return '<span class="ibx-invite__badge ibx-infotip"><button type="button" class="ibx-infotip__btn" aria-describedby="' + id + '" aria-expanded="false">' + chip + '</button>'
+			+ '<span class="ibx-infotip__pop" role="tooltip" id="' + id + '" hidden><b>' + esc(tipTitle) + '</b><span>' + esc(tipText) + '</span></span></span>';
+	}
+
+	function setFolded(card, folded) {
+		card.classList.toggle('is-folded', folded);
+		const body = $('.ibx-invite__body', card);
+		if (body) {
+			body.inert = folded;
+		}
+		const toggle = $('.ibx-js-invtoggle', card);
+		if (toggle) {
+			toggle.setAttribute('aria-expanded', folded ? 'false' : 'true');
+		}
 	}
 
 	function cardHtml(m) {
@@ -75,11 +205,18 @@
 		const tz = inv.allday ? 'UTC' : undefined;
 		const month = d.toLocaleDateString(locale(), { month: 'short', timeZone: tz });
 		const day = d.toLocaleDateString(locale(), { day: 'numeric', timeZone: tz });
-		let html = '<section class="ibx-invite' + (inv.cancelled ? ' is-cancelled' : '') + ' ibx-js-invite" aria-label="' + th('InboxInvite') + '">'
-			+ '<div class="ibx-invite__date" aria-hidden="true"><span>' + esc(month) + '</span><b>' + esc(day) + '</b></div><div class="ibx-invite__main">'
-			+ '<div class="ibx-invite__kind">' + ic('agenda') + ' ' + th(inv.cancelled ? 'InboxInviteCancelled' : (inv.method === 'REPLY' ? 'InboxInviteAnswer' : (inv.reply && inv.agenda && inv.agenda.outdated ? 'InboxInviteUpdated' : 'InboxInvite'))) + '</div>'
-			+ '<div class="ibx-invite__title">' + esc(inv.summary || t('InboxInviteNoTitle')) + '</div>'
-			+ '<div class="ibx-invite__line">' + whenHtml(inv) + '</div>'
+		const folded = isFolded(m);
+		const bodyId = 'ibx-invbody' + (++foldSeq);
+		// Head (kind, title, when) = the button that folds; the date and the chevron fold too on a click
+		let html = '<section class="ibx-invite' + (inv.cancelled ? ' is-cancelled' : '') + (folded ? ' is-folded' : '') + ' ibx-js-invite" aria-label="' + th('InboxInvite') + '">'
+			+ '<div class="ibx-invite__date ibx-js-invfold" aria-hidden="true"><span>' + esc(month) + '</span><b>' + esc(day) + '</b></div><div class="ibx-invite__main">'
+			+ '<div class="ibx-invite__head"><button type="button" class="ibx-invite__toggle ibx-js-invtoggle" aria-expanded="' + (folded ? 'false' : 'true') + '" aria-controls="' + bodyId + '">'
+			+ '<span class="ibx-invite__kind">' + ic('agenda') + ' ' + th(inv.cancelled ? 'InboxInviteCancelled' : (inv.method === 'REPLY' ? 'InboxInviteAnswer' : (inv.reply && inv.agenda && inv.agenda.outdated ? 'InboxInviteUpdated' : 'InboxInvite'))) + '</span>'
+			+ '<span class="ibx-invite__title">' + esc(inv.summary || t('InboxInviteNoTitle')) + '</span>'
+			+ '<span class="ibx-invite__line">' + whenHtml(inv) + '</span></button>'
+			+ badgeHtml(inv)
+			+ '<span class="ibx-invite__chevron ibx-js-invfold" aria-hidden="true">' + ic('chevron-down') + '</span></div>'
+			+ '<div class="ibx-invite__body" id="' + bodyId + '"' + (folded ? ' inert' : '') + '><div class="ibx-invite__inner">'
 			+ (inv.rrule ? '<div class="ibx-invite__line ibx-muted">' + esc(inv.rrule) + '</div>' : '')
 			+ (inv.location ? '<div class="ibx-invite__line"><span class="ibx-muted">' + th('InboxInviteWhere') + ' :</span> ' + esc(inv.location) + '</div>' : '')
 			+ (inv.organizer ? '<div class="ibx-invite__line"><span class="ibx-muted">' + th('InboxInviteOrganizer') + ' :</span> ' + person(inv.organizer) + '</div>' : '');
@@ -94,7 +231,7 @@
 			if (a) {
 				html += '<div class="ibx-invite__line">' + th('InboxInviteTheyAnswered', a.name || a.email) + ' ' + stateChip(a.partstat) + '</div>';
 			}
-			return html + '</div></section>';
+			return html + '</div></div></div></section>';
 		}
 		// Already in the agenda through a module (1.109.0): never added twice; an attendee answers in Dolibarr
 		if (inv.known) {
@@ -109,7 +246,7 @@
 			}
 			html += '<div class="ibx-invite__actions"><button type="button" class="ibx-btn ibx-btn--sm ibx-btn--ghost ibx-js-invknownopen" aria-haspopup="dialog">'
 				+ ic('agenda') + ' ' + th('InboxInviteKnownOpen') + '</button></div>';
-			return html + '</div></section>';
+			return html + '</div></div></div></section>';
 		}
 		if (inv.conflicts.length && !inv.cancelled) {
 			html += '<div class="ibx-invite__line ibx-invite__conflict">' + ic('warning') + ' ' + th('InboxInviteConflict', inv.conflicts.map(c => c.label).join(', ')) + '</div>';
@@ -146,7 +283,7 @@
 			html += '<div class="ibx-invite__actions">' + agenda + '</div>';
 		}
 
-		return html + '</div></section>';
+		return html + '</div></div></div></section>';
 	}
 
 	function receiptHtml(m) {
@@ -174,8 +311,22 @@
 		if (card) {
 			const tmp = document.createElement('div');
 			tmp.innerHTML = cardHtml(m);
-			card.replaceWith(tmp.firstElementChild);
+			const fresh = tmp.firstElementChild;
+			const hadFocus = card.contains(document.activeElement);
+			// Nothing left to do after an answer: the card folds before the eyes, the badge says the answer
+			const fold = !card.classList.contains('is-folded') && fresh.classList.contains('is-folded');
+			if (fold) {
+				setFolded(fresh, false);
+			}
+			card.replaceWith(fresh);
 			bindInvite(m, root);
+			if (hadFocus) {
+				$('.ibx-js-invtoggle', fresh).focus({ preventScroll: true });
+			}
+			if (fold) {
+				void fresh.offsetHeight;
+				requestAnimationFrame(() => setFolded(fresh, true));
+			}
 		}
 	}
 
@@ -194,6 +345,13 @@
 		if (!card) {
 			return;
 		}
+		const fold = () => {
+			const folded = !card.classList.contains('is-folded');
+			setFolded(card, folded);
+			rememberFold(m.id, folded);
+		};
+		$('.ibx-js-invtoggle', card).addEventListener('click', fold);
+		$$('.ibx-js-invfold', card).forEach(x => x.addEventListener('click', fold));
 		$$('.ibx-js-invreply', card).forEach(b => b.addEventListener('click', async () => {
 			if (b.getAttribute('aria-disabled') === 'true') {
 				return;

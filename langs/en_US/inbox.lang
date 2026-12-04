@@ -3667,6 +3667,13 @@ InboxSideClose = Close the column
 InboxInviteKnown = Already in your agenda
 InboxInviteKnownHelp = Your answer is recorded in the agenda of Dolibarr, no email is sent from this mailbox.
 InboxInviteKnownOpen = Open the event
+InboxInviteBadgeThey_ACCEPTED = %s accepted
+InboxInviteBadgeThey_TENTATIVE = %s may come
+InboxInviteBadgeThey_DECLINED = %s declined
+InboxInviteBadgeUpdated = Updated
+InboxInviteBadgeCancelled = Cancelled
+InboxInviteBadgePast = Past
+InboxInviteBadgeAnsweredOn = Answered on %s
 
 # DMARC aggregate reports (1.111.0)
 InboxDmarcReport = DMARC report
