@@ -4870,6 +4870,25 @@
 	 * @param {number} total Mails asked
 	 * @returns {{update: function(number), stopped: function(): boolean, close: function()}}
 	 */
+	/** Sentences of the mail servers seen slow (1.173.0): which mailbox, what is slow, how slow */
+	function slowNotes(slow) {
+		const keys = { connect: 'InboxProgressSlowConnect', read: 'InboxProgressSlowRead', write: 'InboxProgressSlowWrite' };
+		const seen = new Set();
+		return slow.filter(x => keys[x.kind]).map(x => {
+			const a = (S.accounts || []).find(acc => +acc.id === +x.account);
+			const name = a ? accountName(a) : '';
+			const line = t(keys[x.kind], name, (x.ms / 1000).toLocaleString(locale(), { maximumFractionDigits: 1 }));
+			if (seen.has(line)) {
+				return '';
+			}
+			seen.add(line);
+			return line;
+		}).filter(Boolean);
+	}
+	/** Time left, in seconds or minutes */
+	function etaText(seconds) {
+		return seconds < 90 ? t('InboxProgressEtaSec', Math.round(seconds)) : t('InboxProgressEtaMin', Math.round(seconds / 60));
+	}
 	/** Stack of the progress boxes (bottom left, beside the rail): several actions at once never cover each other */
 	function progressStack() {
 		let stack = $('.ibx-progress-stack');
@@ -4893,15 +4912,21 @@
 			e.preventDefault();
 			e.returnValue = '';
 		};
+		// Mail servers seen slow by the last batch, time left (1.173.0)
+		let slow = [];
+		let eta = 0;
 		const paint = () => {
 			const pct = total ? Math.min(100, Math.round(100 * done / total)) : 0;
 			const count = t('InboxProgressCount', done.toLocaleString(locale()), total.toLocaleString(locale()));
+			const notes = slowNotes(slow);
 			el.classList.toggle('is-small', small);
-			// Reduced: a slim bar that keeps the name of the action, its percent and its bar
+			// Reduced: a slim bar that keeps the name of the action, its percent and its bar; a dot when a server is slow
 			el.innerHTML = small
-				? I.html`<button type="button" class="ibx-progress__bar ibx-js-progopen" title="${t('InboxProgressOpen')}" aria-label="${label + ' : ' + count}" aria-expanded="false"><span class="ibx-progress__name ibx-ellipsis">${label}</span><b class="ibx-progress__pct">${pct} %</b>${I.raw(ic('chevron-up'))}<progress max="${total}" value="${done}" aria-hidden="true"></progress></button>`
+				? I.html`<button type="button" class="ibx-progress__bar ibx-js-progopen" title="${notes.concat(t('InboxProgressOpen')).join(' ')}" aria-label="${[label + ' : ' + count].concat(notes).join(' ')}" aria-expanded="false"><span class="ibx-progress__name ibx-ellipsis">${label}</span>${notes.length ? I.html`<span class="ibx-progress__dot" aria-hidden="true"></span>` : ''}<b class="ibx-progress__pct">${pct} %</b>${I.raw(ic('chevron-up'))}<progress max="${total}" value="${done}" aria-hidden="true"></progress></button>`
 				: I.html`<div class="ibx-progress__head"><b class="ibx-ellipsis">${label}</b><button type="button" class="ibx-btn ibx-btn--icon ibx-btn--sm ibx-js-progmin" title="${t('InboxProgressReduce')}" aria-label="${t('InboxProgressReduce')}">${I.raw(ic('minimize'))}</button></div>
 					<progress max="${total}" value="${done}"></progress>
+					${notes.length ? I.html`<div class="ibx-progress__note">${I.raw(ic('warning'))}<div>${notes.map(n => I.html`<p>${n}</p>`)}<p class="ibx-muted">${t('InboxProgressSlowGoesOn')}</p></div></div>` : ''}
+					${eta >= 10 && !stop ? I.html`<div class="ibx-muted ibx-progress__eta">${etaText(eta)}</div>` : ''}
 					<div class="ibx-progress__foot"><span class="ibx-muted">${stop ? t('InboxProgressStopping') : count}</span><button type="button" class="ibx-btn ibx-btn--sm ibx-js-progstop" ${stop && I.raw('disabled')}>${t('InboxProgressStop')}</button></div>`;
 			const min = $('.ibx-js-progmin', el);
 			if (min) {
@@ -4930,8 +4955,12 @@
 		progressStack().appendChild(el);
 		window.addEventListener('beforeunload', leave);
 		return {
-			update(n) {
+			update(n, info) {
 				done = n;
+				if (info) {
+					slow = info.slow || [];
+					eta = info.eta || 0;
+				}
 				paint();
 			},
 			stopped: () => stop,
@@ -4953,7 +4982,8 @@
 		return t({ archive: 'InboxProgressArchive', delete: 'InboxProgressDelete', junk: 'InboxProgressJunk', notjunk: 'InboxProgressNotJunk', tag: 'InboxProgressTag' }[what] || 'InboxProgressOther');
 	}
 	async function sendAction(what, ids, p, undoOf) {
-		const out = { count: 0, undo: [], log: [], ids: {}, error: '', stopped: false };
+		const out = { count: 0, undo: [], log: [], ids: {}, error: '', stopped: false, slow: [] };
+		const started = performance.now();
 		let todo = ids.slice();
 		let turns = 0;
 		// From 20 mails: the progress shown (not for an undo, it follows its action)
@@ -4971,7 +5001,12 @@
 					break;
 				}
 				if (prog) {
-					prog.update(Math.min(ids.length, out.count));
+					// Time left from the pace so far; the slow servers of the last batch (the conditions of now)
+					const left = ids.length - out.count;
+					prog.update(Math.min(ids.length, out.count), {
+						slow: out.slow,
+						eta: out.count && left > 0 ? (performance.now() - started) / 1000 / out.count * left : 0,
+					});
 				}
 			}
 		} finally {
@@ -5004,6 +5039,7 @@
 			out.undo = out.undo.concat(res.undo || []);
 			out.log = out.log.concat(res.log || []);
 			Object.assign(out.ids, res.ids || {});
+			out.slow = (res.timing || []).flatMap(x => x.slow || []);
 			if (res.warning) {
 				out.error = res.warning;
 			}

@@ -115,5 +115,7 @@ inboxAjaxReply(array(
 	// Row of the index before => after (a mail moved to another mailbox gets a new row)
 	'ids' => (object) $res['ids'],
 	'rest' => array_values($res['rest']),
+	// Times spent on the mail servers by a move to another mailbox (1.173.0)
+	'timing' => $res['timing'],
 	'warning' => $message,
 ));

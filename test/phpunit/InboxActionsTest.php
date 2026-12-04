@@ -30,6 +30,7 @@ if (PHP_SAPI !== 'cli') {
 
 require_once __DIR__.'/InboxImapTestCase.php';
 dol_include_once('/inbox/class/inboxactions.class.php');
+dol_include_once('/inbox/class/inboxmover.class.php');
 
 /**
  * Tests on the local Dovecot: folders ZzAct* and mails « @act.inbox-test.invalid » removed after each test
@@ -291,6 +292,14 @@ class InboxActionsTest extends InboxImapTestCase
 		$this->assertCount(1, $there);
 		$this->assertStringContainsString('Flagged', $this->flagsOnServer('INBOX.ZzActB', $there[0], self::OTHER), 'flags kept');
 		$this->assertSame($target, (int) $this->row($o, 'm1')->fk_folder, 'indexed in the target (same Message-ID)');
+		// Times of the call on each mail server (1.173.0)
+		$this->assertCount(1, $res['timing']);
+		$tm = $res['timing'][0];
+		$this->assertSame(array((int) $a->id, (int) $o->id, 1), array($tm['source'], $tm['target'], $tm['mails']));
+		foreach (array('connect_source', 'connect_target', 'read', 'write', 'remove', 'sync', 'total') as $k) {
+			$this->assertIsInt($tm[$k], $k);
+		}
+		$this->assertSame(array(), $tm['slow'], 'the local test server is not slow');
 		$u = $res['undo'][0];
 		$this->assertTrue($act->run($this->admin, 'move', $u['ids'], array('folder' => $u['folder']))['ok'], 'undo to the first mailbox');
 		$this->assertCount(1, $this->onServer('INBOX.ZzActA', 'm1'));
@@ -305,6 +314,42 @@ class InboxActionsTest extends InboxImapTestCase
 		$this->assertFalse($res['ok']);
 		$this->assertCount(1, $this->onServer('INBOX.ZzActA', 'm2'), 'source intact');
 		$this->assertNotNull($this->row($a, 'm2'));
+	}
+
+	/**
+	 * A mail already gone (moved by a call the browser saw fail) is left out of the batch, the others are done; not
+	 * found only when none is left
+	 *
+	 * @return void
+	 */
+	public function testRetryLeavesOutGoneMails()
+	{
+		$a = $this->ready();
+		$act = new InboxActions($this->db);
+		$m1 = (int) $this->row($a, 'm1')->rowid;
+		$res = $act->run($this->admin, 'flag', array(999999999, $m1), array('on' => true));
+		$this->assertTrue($res['ok'], $res['error']);
+		$this->assertSame(1, $res['count']);
+		$res = $act->run($this->admin, 'flag', array(999999999), array('on' => true));
+		$this->assertFalse($res['ok']);
+		$this->assertSame('InboxMailNotFound', $res['error']);
+	}
+
+	/**
+	 * Slow mail servers told from the times of a call: connection, average per mail read or written (1.173.0)
+	 *
+	 * @return void
+	 */
+	public function testSlowMailServer()
+	{
+		$base = array('source' => 1, 'target' => 2, 'mails' => 4, 'connect_source' => 300, 'connect_target' => 300, 'read' => 800, 'write' => 1200);
+		$this->assertSame(array(), InboxMover::slow($base), 'fast enough');
+		$slow = InboxMover::slow(array_merge($base, array('connect_target' => 2500, 'read' => 4000)));
+		$this->assertSame(array(
+			array('account' => 2, 'kind' => 'connect', 'ms' => 2500),
+			array('account' => 1, 'kind' => 'read', 'ms' => 1000),
+		), $slow);
+		$this->assertSame(array(), InboxMover::slow(array_merge($base, array('mails' => 0, 'read' => 0, 'write' => 0))), 'no mail copied');
 	}
 
 	/**

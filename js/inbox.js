@@ -111,6 +111,14 @@
 		return new SafeHtml(out);
 	}
 
+	/**
+	 * Error of a call without an answer of inbox: a 504 is the hosting in front of PHP that cut a request too long
+	 * (1.173.0), told apart so that an administrator looks at the right place
+	 */
+	function serverError(status) {
+		return status === 504 ? t('InboxErrorTimeout') : t('InboxErrorServer', status);
+	}
+
 	/** Translation (keys of langs/xx_XX/inbox.lang); escaped by default for HTML */
 	function t(key, ...args) {
 		const langs = Dolibarr.tools && Dolibarr.tools.langs;
@@ -199,7 +207,7 @@
 			return api(endpoint, action, data, opts);
 		}
 		if (!resp.ok || !json || json.error) {
-			const err = new Error((json && json.error) || t('InboxErrorServer', resp.status));
+			const err = new Error((json && json.error) || serverError(resp.status));
 			err.status = resp.status;
 			err.fields = (json && json.fields) || {};
 			// Key of the error and the data that go with it (a confirmation asked, a count)
@@ -336,7 +344,7 @@
 			return upload(endpoint, action, fields, file);
 		}
 		if (!resp.ok || !json || json.error) {
-			const err = new Error((json && json.error) || t('InboxErrorServer', resp.status));
+			const err = new Error((json && json.error) || serverError(resp.status));
 			err.status = resp.status;
 			err.code = (json && json.code) || '';
 			err.data = json || {};

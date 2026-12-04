@@ -1,5 +1,10 @@
 # CHANGELOG INBOX FOR [DOLIBARR ERP CRM](https://www.dolibarr.org)
 
+- NEW: a slow mail server is told during a move to another mailbox, with the time left :   1.173.0
+  - the open progress tells which mailbox is slow and how (connection, reading, writing each mail); a dot on the
+    reduced bar; the figures in the log of Dolibarr. The time left from the pace so far.
+  - a 504 is told as the hosting that cut a request too long, not as an error of the server.
+
 - FIX: mails moved to another mailbox no longer end in a 504 on a shared hosting, the list no longer waits :   1.172.1
   - one call aims at 15 s (copies, removal, reading of the target folder), was 28 s and more (INBOX_MOVE_BUDGET);
     never cut between copy and removal; the session is let go, the list no longer waits behind a move.

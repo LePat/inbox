@@ -2711,12 +2711,19 @@ textarea.ibx-field { min-height: 8rem; resize: vertical; padding: var(--ibx-s2);
 .ibx-progress__head, .ibx-progress__foot { display: flex; align-items: center; justify-content: space-between; gap: var(--ibx-s2); min-width: 0; }
 .ibx-progress progress { width: 100%; height: 0.5rem; accent-color: var(--ibx-accent); }
 /* Reduced: one slim line, the name of the action, its percent, the bar below */
-.ibx-progress__bar { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; column-gap: var(--ibx-s2); row-gap: var(--ibx-s1); width: 100%; padding: var(--ibx-s2) var(--ibx-s3); border: 0; border-radius: var(--ibx-radius); background: none; color: var(--ibx-text); font: inherit; text-align: left; cursor: pointer; }
+.ibx-progress__bar { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; align-items: center; column-gap: var(--ibx-s2); row-gap: var(--ibx-s1); width: 100%; padding: var(--ibx-s2) var(--ibx-s3); border: 0; border-radius: var(--ibx-radius); background: none; color: var(--ibx-text); font: inherit; text-align: left; cursor: pointer; }
 .ibx-progress__bar:hover { background: var(--ibx-bg-hover); }
 .ibx-progress__bar:focus-visible { outline: 2px solid var(--ibx-text); outline-offset: 2px; }
 .ibx-progress__bar progress { grid-column: 1 / -1; height: 0.25rem; }
 .ibx-progress__pct { font-variant-numeric: tabular-nums; color: var(--ibx-accent); }
 .ibx-progress__bar .ibx-icon { width: 1rem; height: 1rem; color: var(--ibx-text-muted); }
+/* A mail server seen slow (1.173.0): a dot on the reduced bar, the sentences in the open box */
+.ibx-progress__dot { width: 0.5rem; height: 0.5rem; border-radius: 50%; background: var(--ibx-warning); }
+.ibx-progress__note { display: flex; gap: var(--ibx-s2); align-items: flex-start; padding: var(--ibx-s2); font-size: var(--ibx-fs-sm); color: var(--ibx-text); background: color-mix(in srgb, var(--ibx-warning) 12%, var(--ibx-bg)); border-left: 3px solid var(--ibx-warning); border-radius: var(--ibx-radius); }
+.ibx-progress__note .ibx-icon { flex: none; width: 1rem; height: 1rem; color: var(--ibx-warning); }
+.ibx-progress__note p { margin: 0; }
+.ibx-progress__note p + p { margin-top: var(--ibx-s1); }
+.ibx-progress__eta { font-size: var(--ibx-fs-sm); }
 @media (max-width: 63.9375rem) {
 	/* The rail is at the top: the stack goes back to the edge */
 	.ibx-progress-stack { left: var(--ibx-s4); width: min(22rem, calc(100vw - 2 * var(--ibx-s4))); }

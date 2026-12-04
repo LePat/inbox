@@ -42,6 +42,12 @@ class InboxMover
 	/** Part of the budget kept out of the copies for the removal at the source and the reading of the target folder */
 	const RESERVE = 1 / 3;
 
+	/** A mail read or written slower than this (ms, average of the call) says a slow mail server; INBOX_SLOW_MAIL_MS */
+	const SLOW_MAIL_MS = 500;
+
+	/** A connection slower than this (ms) says a slow mail server; hidden setting INBOX_SLOW_CONNECT_MS */
+	const SLOW_CONNECT_MS = 2000;
+
 	/** @var DoliDB */
 	protected $db;
 
@@ -96,6 +102,15 @@ class InboxMover
 		$start = $web ? (float) ($_SERVER['REQUEST_TIME_FLOAT'] ?? microtime(true)) : microtime(true);
 		$end = $start + $budget;
 		$deadline = $end - max(2, $budget * self::RESERVE);
+		// Time spent on each mail server (1.173.0): the page tells the user a slow server from a slow application
+		$timing = array('source' => (int) $source->id, 'target' => (int) $dest->id, 'mails' => 0, 'connect_source' => 0, 'connect_target' => 0,
+			'read' => 0, 'write' => 0, 'remove' => 0, 'sync' => 0, 'total' => 0, 'slow' => array());
+		$t = microtime(true);
+		$from->connect();
+		$timing['connect_source'] = self::ms($t);
+		$t = microtime(true);
+		$to->connect();
+		$timing['connect_target'] = self::ms($t);
 		$copied = array();
 		$rest = array();
 		$failure = '';
@@ -104,7 +119,9 @@ class InboxMover
 				$rest[] = (int) $r->rowid;
 				continue;
 			}
+			$t = microtime(true);
 			$raw = $from->fetchRaw((string) $first->path, (string) $r->remote_id);
+			$timing['read'] += self::ms($t);
 			if ($raw === null) {
 				$failure = $from->getError();
 				$rest[] = (int) $r->rowid;
@@ -120,7 +137,9 @@ class InboxMover
 				$flags[] = $k;
 			}
 			$date = $r->date_received ? $this->db->jdate($r->date_received) : null;
+			$t = microtime(true);
 			$new = $to->importRaw((string) $target->path, $raw, $flags, $date);
+			$timing['write'] += self::ms($t);
 			if ($new === null || $new === '') {
 				// Refused, or a copy that cannot be found again (no APPENDUID, no Message-ID): the source stays
 				$failure = $new === '' ? 'InboxErrorCopyNotChecked' : $to->getError();
@@ -139,7 +158,9 @@ class InboxMover
 		$remote = array_map(function ($r) {
 			return (string) $r->remote_id;
 		}, array_values($copied));
+		$t = microtime(true);
 		$removed = $from->deleteMails((string) $first->path, $remote);
+		$timing['remove'] = self::ms($t);
 		$removeError = $removed ? '' : $from->getError();
 		$from->disconnect();
 		$p = $this->db->prefix();
@@ -155,9 +176,14 @@ class InboxMover
 				." WHERE rowid = ".((int) $first->fk_folder));
 		}
 		// The target folder read now, in the time left: the copies get their rows (and the undo their ids); what is
-		// not read in time comes with the next pass of the synchronisation
-		$sync = new InboxSync($this->db);
-		$sync->run($dest, max(microtime(true) + 1, min(microtime(true) + 8, $end)), array('folder_id' => (int) $target->rowid));
+		// not read in time comes with the next pass of the synchronisation. Not even begun when the time left does not
+		// hold one more connection to the target (the one just measured): a slow server would make the call too long
+		$t = microtime(true);
+		if ($t + $timing['connect_target'] / 1000 < $end) {
+			$sync = new InboxSync($this->db);
+			$sync->run($dest, max($t + 1, min($t + 8, $end)), array('folder_id' => (int) $target->rowid));
+		}
+		$timing['sync'] = self::ms($t);
 		$ids = array();
 		foreach ($copied as $rowId => $r) {
 			if ((string) $r->message_id !== '') {
@@ -179,7 +205,50 @@ class InboxMover
 			dol_syslog(__METHOD__.' source kept: '.$removeError, LOG_WARNING);
 		}
 
-		return array('count' => count($copied), 'ids' => $ids, 'rest' => $rest, 'partial_error' => $failure !== '' ? $failure : $this->error,
+		$timing['mails'] = count($copied);
+		$timing['total'] = self::ms($start);
+		$timing['slow'] = self::slow($timing);
+		if ($timing['slow']) {
+			dol_syslog(__METHOD__.' slow mail server: '.json_encode($timing), LOG_WARNING);
+		}
+
+		return array('count' => count($copied), 'ids' => $ids, 'rest' => $rest, 'timing' => $timing, 'partial_error' => $failure !== '' ? $failure : $this->error,
 			'undo' => ($removed && $ids) ? array(array('action' => 'move', 'ids' => array_values($ids), 'folder' => (int) $first->fk_folder)) : array());
+	}
+
+	/**
+	 * @param float $since Start (microtime)
+	 * @return int Milliseconds since then
+	 */
+	protected static function ms($since)
+	{
+		return (int) round((microtime(true) - $since) * 1000);
+	}
+
+	/**
+	 * Slow mail servers of a call: connection, or average time of a mail read at the source or written at the target
+	 *
+	 * @param array<string,mixed> $timing Times of the call
+	 * @return array<int,array{account:int,kind:string,ms:int}>
+	 */
+	public static function slow(array $timing)
+	{
+		$out = array();
+		$n = max(1, (int) $timing['mails']);
+		$connect = max(100, getDolGlobalInt('INBOX_SLOW_CONNECT_MS', self::SLOW_CONNECT_MS));
+		$mail = max(50, getDolGlobalInt('INBOX_SLOW_MAIL_MS', self::SLOW_MAIL_MS));
+		$checks = array(
+			array((int) $timing['source'], 'connect', (int) $timing['connect_source'], $connect),
+			array((int) $timing['target'], 'connect', (int) $timing['connect_target'], $connect),
+			array((int) $timing['source'], 'read', (int) round($timing['read'] / $n), $mail),
+			array((int) $timing['target'], 'write', (int) round($timing['write'] / $n), $mail),
+		);
+		foreach ($checks as $c) {
+			if ($c[2] > $c[3]) {
+				$out[] = array('account' => $c[0], 'kind' => $c[1], 'ms' => $c[2]);
+			}
+		}
+
+		return $out;
 	}
 }

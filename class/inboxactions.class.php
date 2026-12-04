@@ -193,7 +193,7 @@ class InboxActions
 	{
 		$this->error = '';
 		$mailIds = array_slice(array_values(array_unique(array_filter(array_map('intval', $mailIds)))), 0, self::MAX);
-		$out = array('ok' => false, 'count' => 0, 'undo' => array(), 'error' => '', 'ids' => array(), 'rest' => array());
+		$out = array('ok' => false, 'count' => 0, 'undo' => array(), 'error' => '', 'ids' => array(), 'rest' => array(), 'timing' => array());
 		if (!$mailIds) {
 			$out['error'] = 'No mail';
 			return $out;
@@ -284,6 +284,10 @@ class InboxActions
 			}
 			$out['undo'] = array_merge($out['undo'], $res['undo']);
 			$out['ids'] += $res['ids'] ?? array();
+			if (!empty($res['timing'])) {
+				// Times of a move to another mailbox: the page tells a slow mail server (1.173.0)
+				$out['timing'][] = $res['timing'];
+			}
 			if (!empty($res['rest'])) {
 				// Another mailbox, out of time: the browser sends the rest in the next call
 				$out['rest'] = array_merge($out['rest'], $res['rest']);
