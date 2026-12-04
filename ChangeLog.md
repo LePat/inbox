@@ -1,5 +1,11 @@
 # CHANGELOG INBOX FOR [DOLIBARR ERP CRM](https://www.dolibarr.org)
 
+- FIX: mails moved to another mailbox no longer end in a 504 on a shared hosting, the list no longer waits :   1.172.1
+  - one call aims at 15 s (copies, removal, reading of the target folder), was 28 s and more (INBOX_MOVE_BUDGET);
+    never cut between copy and removal; the session is let go, the list no longer waits behind a move.
+  - « Retry » after an error no longer fails on « Mail not found »: the mails already moved are left out.
+  - the progress boxes stack beside the rail instead of covering each other; reduced, a slim bar keeps the name.
+
 - NEW: the card of an invitation folds to its title and its date, a badge then tells the answer :   1.172.0
   - folded at once when nothing is left to do (answered, past, answer of an attendee, cancel in the agenda);
     open while an answer or an update of the agenda is awaited, folded with a short motion after answering.

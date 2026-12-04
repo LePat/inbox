@@ -331,7 +331,9 @@ class InboxActions
 		$rows = $this->db->getRows("SELECT m.rowid, m.fk_account, m.fk_folder, m.remote_id, m.sort_key, m.message_id, m.subject, m.date_mail, m.date_received, m.seen, m.answered,"
 			." m.flagged, m.keywords, f.path, f.role, f.delimiter FROM ".$p."inbox_mail as m INNER JOIN ".$p."inbox_folder as f ON f.rowid = m.fk_folder AND f.status = 1"
 			." WHERE m.rowid IN (".implode(',', $mailIds).") LIMIT ".(self::MAX + 1));
-		if (!is_array($rows) || count($rows) !== count($mailIds)) {
+		// A mail already gone (moved by a call the browser saw fail, removed by another client) is left out: the
+		// others of the batch are still done. Not found only when none is left
+		if (!is_array($rows) || !$rows) {
 			$this->error = 'InboxMailNotFound';
 			return null;
 		}

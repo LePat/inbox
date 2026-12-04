@@ -33,8 +33,14 @@ require_once __DIR__.'/connector/inboxconnectorfactory.class.php';
  */
 class InboxMover
 {
-	/** Seconds of copy per call */
-	const BUDGET = 20;
+	/**
+	 * Seconds of the whole call, from the start of the request (copies, removal at the source, reading of the target
+	 * folder): under the 30 s after which many hostings cut the request (504). Hidden setting INBOX_MOVE_BUDGET
+	 */
+	const BUDGET = 15;
+
+	/** Part of the budget kept out of the copies for the removal at the source and the reading of the target folder */
+	const RESERVE = 1 / 3;
 
 	/** @var DoliDB */
 	protected $db;
@@ -77,7 +83,19 @@ class InboxMover
 			$this->error = 'InboxErrorNoImport';
 			return null;
 		}
-		$deadline = microtime(true) + self::BUDGET;
+		// A request cut by the server in front of PHP (504) never stops the work between the copy and the removal at
+		// the source: the copies would be left twice
+		$web = PHP_SAPI !== 'cli';
+		if ($web) {
+			ignore_user_abort(true);
+			@set_time_limit(120);
+		}
+		$budget = min(120, max(6, getDolGlobalInt('INBOX_MOVE_BUDGET', self::BUDGET)));
+		// From the start of the request on the web (the connections and the other folders of the call count), from
+		// now for a scheduled job
+		$start = $web ? (float) ($_SERVER['REQUEST_TIME_FLOAT'] ?? microtime(true)) : microtime(true);
+		$end = $start + $budget;
+		$deadline = $end - max(2, $budget * self::RESERVE);
 		$copied = array();
 		$rest = array();
 		$failure = '';
@@ -136,9 +154,10 @@ class InboxMover
 			$this->db->query("UPDATE ".$p."inbox_folder SET total = GREATEST(0, total - ".$n."), unread = GREATEST(0, unread - ".$u."), indexed = GREATEST(0, indexed - ".$n.")"
 				." WHERE rowid = ".((int) $first->fk_folder));
 		}
-		// The target folder read now: the copies get their rows (and the undo their ids)
+		// The target folder read now, in the time left: the copies get their rows (and the undo their ids); what is
+		// not read in time comes with the next pass of the synchronisation
 		$sync = new InboxSync($this->db);
-		$sync->run($dest, microtime(true) + 8, array('folder_id' => (int) $target->rowid));
+		$sync->run($dest, max(microtime(true) + 1, min(microtime(true) + 8, $end)), array('folder_id' => (int) $target->rowid));
 		$ids = array();
 		foreach ($copied as $rowId => $r) {
 			if ((string) $r->message_id !== '') {

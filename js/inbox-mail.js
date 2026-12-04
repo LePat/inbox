@@ -4870,13 +4870,24 @@
 	 * @param {number} total Mails asked
 	 * @returns {{update: function(number), stopped: function(): boolean, close: function()}}
 	 */
+	/** Stack of the progress boxes (bottom left, beside the rail): several actions at once never cover each other */
+	function progressStack() {
+		let stack = $('.ibx-progress-stack');
+		if (!stack) {
+			stack = document.createElement('div');
+			stack.className = 'ibx-progress-stack';
+			document.body.appendChild(stack);
+		}
+		return stack;
+	}
 	function progressBox(label, total) {
 		const el = document.createElement('div');
 		el.className = 'ibx-progress';
 		el.setAttribute('role', 'status');
 		el.setAttribute('aria-live', 'polite');
 		let done = 0;
-		let small = false;
+		// Reduced at first: the name, the percent and the bar say enough; opened by a click, to stop it
+		let small = true;
 		let stop = false;
 		const leave = e => {
 			e.preventDefault();
@@ -4884,13 +4895,14 @@
 		};
 		const paint = () => {
 			const pct = total ? Math.min(100, Math.round(100 * done / total)) : 0;
+			const count = t('InboxProgressCount', done.toLocaleString(locale()), total.toLocaleString(locale()));
 			el.classList.toggle('is-small', small);
+			// Reduced: a slim bar that keeps the name of the action, its percent and its bar
 			el.innerHTML = small
-				? '<button type="button" class="ibx-progress__pill ibx-js-progopen" title="' + esc(label) + '" aria-label="' + esc(label + ' : ' + t('InboxProgressCount', done, total)) + '">' + pct + ' %</button>'
-				: '<div class="ibx-progress__head"><b class="ibx-ellipsis">' + esc(label) + '</b><button type="button" class="ibx-btn ibx-btn--icon ibx-btn--sm ibx-js-progmin" title="' + th('InboxProgressReduce') + '" aria-label="' + th('InboxProgressReduce') + '">' + ic('minimize') + '</button></div>'
-				+ '<progress max="' + total + '" value="' + done + '"></progress>'
-				+ '<div class="ibx-progress__foot"><span class="ibx-muted">' + (stop ? th('InboxProgressStopping') : th('InboxProgressCount', done.toLocaleString(locale()), total.toLocaleString(locale()))) + '</span>'
-				+ '<button type="button" class="ibx-btn ibx-btn--sm ibx-js-progstop"' + (stop ? ' disabled' : '') + '>' + th('InboxProgressStop') + '</button></div>';
+				? I.html`<button type="button" class="ibx-progress__bar ibx-js-progopen" title="${t('InboxProgressOpen')}" aria-label="${label + ' : ' + count}" aria-expanded="false"><span class="ibx-progress__name ibx-ellipsis">${label}</span><b class="ibx-progress__pct">${pct} %</b>${I.raw(ic('chevron-up'))}<progress max="${total}" value="${done}" aria-hidden="true"></progress></button>`
+				: I.html`<div class="ibx-progress__head"><b class="ibx-ellipsis">${label}</b><button type="button" class="ibx-btn ibx-btn--icon ibx-btn--sm ibx-js-progmin" title="${t('InboxProgressReduce')}" aria-label="${t('InboxProgressReduce')}">${I.raw(ic('minimize'))}</button></div>
+					<progress max="${total}" value="${done}"></progress>
+					<div class="ibx-progress__foot"><span class="ibx-muted">${stop ? t('InboxProgressStopping') : count}</span><button type="button" class="ibx-btn ibx-btn--sm ibx-js-progstop" ${stop && I.raw('disabled')}>${t('InboxProgressStop')}</button></div>`;
 			const min = $('.ibx-js-progmin', el);
 			if (min) {
 				min.addEventListener('click', () => {
@@ -4915,7 +4927,7 @@
 			}
 		};
 		paint();
-		document.body.appendChild(el);
+		progressStack().appendChild(el);
 		window.addEventListener('beforeunload', leave);
 		return {
 			update(n) {
@@ -4925,7 +4937,11 @@
 			stopped: () => stop,
 			close() {
 				window.removeEventListener('beforeunload', leave);
+				const stack = el.parentNode;
 				el.remove();
+				if (stack && !stack.children.length) {
+					stack.remove();
+				}
 			},
 		};
 	}
@@ -8841,7 +8857,7 @@
 		const d = dialog({
 			title: t('InboxImportTitle', folderName(f)),
 			noCancel: true,
-			body: '<p class="ibx-js-impfile ibx-ellipsis"></p><progress class="ibx-progress ibx-js-impbar" max="1" value="0"></progress>'
+			body: '<p class="ibx-js-impfile ibx-ellipsis"></p><progress class="ibx-importbar ibx-js-impbar" max="1" value="0"></progress>'
 				+ '<p class="ibx-js-impcount" role="status" aria-live="polite"></p><div class="ibx-js-impfails"></div>',
 			actions: [{ label: t('InboxStop'), primary: true, run: () => {
 				if (done) {

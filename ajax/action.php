@@ -86,6 +86,12 @@ if ($undoOf) {
 	InboxActionLog::$paused = true;
 }
 
+// The session let go (once the token checked, the undo read): a move to another mailbox runs for seconds and PHP runs
+// the calls of a session one after the other, so the list and the mails waited behind it. Kept while a protected
+// mailbox is unlocked (its live data is kept in the session)
+if (empty($_SESSION['inbox_unlocked']) && session_status() === PHP_SESSION_ACTIVE) {
+	session_write_close();
+}
 $actions = new InboxActions($db);
 $res = $actions->run($user, $what, $ids, $params);
 if ($undoOf && $res['count'] > 0) {

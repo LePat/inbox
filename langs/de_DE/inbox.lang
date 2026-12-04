@@ -2404,6 +2404,7 @@ InboxProgressTag = Schlagwörter setzen
 InboxProgressOther = Mails ändern
 InboxProgressCount = %s von %s
 InboxProgressReduce = Verkleinern
+InboxProgressOpen = Öffnen, um die Aktion anzuhalten
 InboxProgressStop = Anhalten
 InboxProgressStopping = Anhalten nach dem laufenden Stapel…
 InboxProgressStopped = Angehalten: %s von %s Mails erledigt, die anderen blieben unverändert

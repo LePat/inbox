@@ -2404,6 +2404,7 @@ InboxProgressTag = Tagging
 InboxProgressOther = Changing the emails
 InboxProgressCount = %s of %s
 InboxProgressReduce = Reduce
+InboxProgressOpen = Open, to stop the action
 InboxProgressStop = Stop
 InboxProgressStopping = Stopping after the current batch…
 InboxProgressStopped = Stopped: %s emails of %s done, the others did not change

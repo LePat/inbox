@@ -2404,6 +2404,7 @@ InboxProgressTag = Étiquetage
 InboxProgressOther = Modification des mails
 InboxProgressCount = %s sur %s
 InboxProgressReduce = Réduire
+InboxProgressOpen = Ouvrir, pour arrêter l'action
 InboxProgressStop = Arrêter
 InboxProgressStopping = Arrêt après le lot en cours…
 InboxProgressStopped = Arrêté : %s mails sur %s traités, les autres n'ont pas changé
