@@ -91,11 +91,25 @@ class ActionsInbox
 		// An attachment of inbox dropped on the drop area of a card (1.171.1): the browser gives the page no file
 		$this->resprints = '<script'.$nonce.' src="'.dol_escape_htmltag(dol_buildpath('/inbox/js/inbox-dropfile.js', 1).'?v='.((int) @filemtime(dol_buildpath('/inbox/js/inbox-dropfile.js', 0)))).'"';
 		$this->resprints .= ' data-error="'.dol_escape_htmltag($langs->trans('InboxDropFileError')).'" defer></script>';
-		dol_include_once('/inbox/class/inboxnotification.class.php');
+		// The entry Inbox of the top menu brings forward the tab of Inbox already open (1.174.0). Channel named as
+		// scope('inbox') of js/inbox.js: same address of the application and same entity
+		$appUrl = dol_buildpath('/inbox/index.php', 1);
+		dol_include_once('/inbox/class/inboxuserparam.class.php');
 		$params = new InboxUserParam($this->db);
+		$menuOpen = $params->get($user, 'menu_open');
+		$menuOpen = in_array($menuOpen, array('app', 'window', 'tab'), true) ? $menuOpen : 'app';
+		$this->resprints .= '<script'.$nonce.' src="'.dol_escape_htmltag(dol_buildpath('/inbox/js/inbox-menulink.js', 1).'?v='.((int) @filemtime(dol_buildpath('/inbox/js/inbox-menulink.js', 0)))).'"';
+		$this->resprints .= ' data-url="'.dol_escape_htmltag($appUrl).'" data-channel="'.dol_escape_htmltag('inbox:'.$appUrl.':'.((int) $conf->entity)).'"';
+		$this->resprints .= ' data-label-open="'.dol_escape_htmltag($langs->trans('InboxMenuLinkAlreadyOpen')).'"';
+		$this->resprints .= ' data-label-hint="'.dol_escape_htmltag($langs->trans('InboxMenuLinkAlreadyOpenHint')).'"';
+		$this->resprints .= ' data-label-close="'.dol_escape_htmltag($langs->trans('InboxMenuLinkClose')).'"';
+		$this->resprints .= ' data-mode="'.$menuOpen.'"';
+		$this->resprints .= ' data-label-anyway="'.dol_escape_htmltag($langs->trans($menuOpen === 'tab' ? 'InboxMenuLinkOpenAnyway' : 'InboxMenuLinkOpenAnotherWindow')).'"';
+		$this->resprints .= ' data-label-here="'.dol_escape_htmltag($langs->trans('InboxMenuLinkOpenHere')).'" defer></script>';
 		if ($params->get($user, 'count_in_dolibarr') !== '1') {
 			return 0;
 		}
+		dol_include_once('/inbox/class/inboxnotification.class.php');
 		$notify = new InboxNotification($this->db);
 		if (!$notify->accountsFor($user, 'count')) {
 			return 0;

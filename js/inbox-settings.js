@@ -6231,6 +6231,8 @@
 			+ '<div class="ibx-formrow"><label class="ibx-formrow__label" for="me-view">' + th('InboxView') + '</label><div>' + opt('view', ['cards', 'table'], p.view) + '<div class="ibx-formrow__help">' + th('InboxViewHelp') + '</div></div></div>'
 			+ '<div class="ibx-formrow"><label class="ibx-formrow__label" for="me-conversation">' + th('InboxConversationsSetting') + '</label><div>' + opt('conversation', ['1', '0'], p.conversation) + '<div class="ibx-formrow__help">' + th('InboxConversationsHelp') + '</div></div></div>'
 			+ '<div class="ibx-formrow"><label class="ibx-formrow__label" for="me-context_menus">' + th('InboxContextMenus') + '</label><div>' + opt('context_menus', ['1', '0'], p.context_menus) + '<div class="ibx-formrow__help">' + th('InboxContextMenusHelp') + '</div></div></div>'
+			// Entry Inbox of the top menu of Dolibarr (1.174.0): read by the pages of Dolibarr at their next load
+			+ '<div class="ibx-formrow"><label class="ibx-formrow__label" for="me-menu_open">' + th('InboxMenuOpen') + '</label><div>' + opt('menu_open', ['app', 'window', 'tab'], p.menu_open) + '<div class="ibx-formrow__help">' + th('InboxMenuOpenHelp') + '</div><div class="ibx-formrow__help ibx-js-appstate"></div></div></div>'
 			+ '<div class="ibx-formrow"><label class="ibx-formrow__label" for="me-theme">' + th('InboxTheme') + '</label><div>' + opt('theme', ['auto', 'light', 'dark', 'contrast'], p.theme) + '</div></div>'
 			+ '<div class="ibx-formrow"><label class="ibx-formrow__label" for="me-density">' + th('InboxDensity') + '</label><div>' + opt('density', ['compact', 'normal', 'comfortable'], p.density) + '</div></div>'
 			+ '<div class="ibx-formrow"><label class="ibx-formrow__label" for="me-text_size">' + th('InboxTextSize') + '</label><div class="ibx-inline"><input type="range" min="90" max="150" step="10" data-param="text_size" id="me-text_size" value="' + esc(p.text_size) + '" aria-valuetext="' + esc(p.text_size) + ' %"><output class="ibx-js-ts">' + esc(p.text_size) + ' %</output></div></div>'
@@ -6262,6 +6264,7 @@
 			}
 		});
 		bindBoxOrder(main);
+		paintAppState(main);
 		const unified = $('.ibx-js-unified', main);
 		if (unified) {
 			paintViewBoxes(unified, data.mailboxes, p, parts && parts[0] === 'unified' ? parts[1] || '' : '');
@@ -6338,6 +6341,50 @@
 					toast(err.message, { error: true });
 				}
 			});
+		});
+	}
+	// ---------- Installed application and the menu of Dolibarr (1.174.0) ----------
+	/**
+	 * Under « Open Inbox from the menu of Dolibarr »: whether the application is installed in this browser (the
+	 * setting is the user's, the installation the browser's), its button when the browser offers it, and why a tab
+	 * or a window may still open the application (« Open supported links » of Chrome, a page cannot change it)
+	 */
+	function paintAppState(main) {
+		const box = $('.ibx-js-appstate', main);
+		const select = $('#me-menu_open', main);
+		if (!box || !select) {
+			return;
+		}
+		const paint = () => {
+			const installed = I.appInstalled();
+			let out = installed
+				? I.html`${I.raw(ic('check'))} ${t(I.isInstalledApp() ? 'InboxAppStateHere' : 'InboxAppStateInstalled')}`
+				: I.html`${t('InboxAppStateNotInstalled')}`;
+			if (!installed && I.canInstallApp()) {
+				out += I.html` <button type="button" class="ibx-btn ibx-btn--sm ibx-js-installapp">${t('InboxInstallApp')}</button>`;
+			}
+			if (installed && select.value !== 'app') {
+				out += I.html`<br>${t('InboxAppStateCaptured')}`;
+			}
+			box.innerHTML = out;
+			const b = $('.ibx-js-installapp', box);
+			if (b) {
+				b.addEventListener('click', async () => {
+					try {
+						await I.installApp();
+					} catch (err) {
+						toast(err.message, { error: true });
+					}
+					paint();
+				});
+			}
+		};
+		paint();
+		select.addEventListener('change', paint);
+		Dolibarr.on('inbox:app:installable', () => {
+			if (box.isConnected) {
+				paint();
+			}
 		});
 	}
 	// ---------- Notifications (1.21.0) ----------

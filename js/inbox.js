@@ -666,6 +666,291 @@
 			router.refresh(msg);
 		}
 	});
+	// ---------- Entry Inbox of the top menu of Dolibarr (1.174.0) ----------
+	/**
+	 * The pages of Dolibarr (js/inbox-menulink.js) ask on the channel whether Inbox is open: a click on the menu then
+	 * brings this tab forward instead of opening another. The tab carries the name the menu looks for (kept by the
+	 * browser across reloads); the window of the installed application says so, the menu leaves it to Chrome.
+	 */
+	const installedApp = !!(window.matchMedia && window.matchMedia('(display-mode: standalone), (display-mode: window-controls-overlay)').matches);
+	const tabId = Math.random().toString(36).slice(2) + Date.now().toString(36);
+	const appTabs = new Set();
+	let blink = null;
+	/** Asked by the menu of a tab that cannot reach this one: the title blinks until the tab is seen */
+	function blinkTitle() {
+		if (blink || document.visibilityState === 'visible') {
+			return;
+		}
+		const title = document.title;
+		let on = false;
+		blink = setInterval(() => {
+			on = !on;
+			document.title = on ? '✉ ' + t('InboxMenuLinkHere') : title;
+		}, 900);
+		const stop = () => {
+			if (document.visibilityState === 'visible') {
+				clearInterval(blink);
+				blink = null;
+				document.title = title;
+				document.removeEventListener('visibilitychange', stop);
+			}
+		};
+		document.addEventListener('visibilitychange', stop);
+		setTimeout(() => {
+			if (blink) {
+				clearInterval(blink);
+				blink = null;
+				document.title = title;
+			}
+		}, 30000);
+	}
+	/**
+	 * Application installed in this browser (1.174.0), kept for the pages of Dolibarr (js/inbox-menulink.js, same
+	 * key): its window says so when it runs; the other pages of inbox ask the browser when it can tell
+	 * (getInstalledRelatedApps, manifest related_applications) and take the mark back after an uninstallation
+	 */
+	const INSTALLED_KEY = 'inbox-app-installed:' + ctx('INBOX_URL', location.pathname);
+	const markInstalled = on => {
+		try {
+			if (on) {
+				localStorage.setItem(INSTALLED_KEY, '1');
+			} else {
+				localStorage.removeItem(INSTALLED_KEY);
+			}
+		} catch (e) {
+			// private window: the menu opens a window of its own
+		}
+	};
+	const isMarkedInstalled = () => {
+		try {
+			return localStorage.getItem(INSTALLED_KEY) === '1';
+		} catch (e) {
+			return false;
+		}
+	};
+	if (installedApp) {
+		markInstalled(true);
+	} else if (!popup && navigator.getInstalledRelatedApps) {
+		navigator.getInstalledRelatedApps().then(apps => markInstalled(Array.isArray(apps) && apps.some(a => a && a.platform === 'webapp'))).catch(() => {});
+	}
+	if (!popup) {
+		if (!installedApp) {
+			window.name = 'dolibarr-' + scope('inbox').replace(/[^a-z0-9]+/gi, '-');
+		}
+		const here = () => channel.post({ type: 'here', id: tabId, app: installedApp });
+		here();
+		window.addEventListener('pagehide', () => channel.post({ type: 'gone', id: tabId }));
+		window.addEventListener('pageshow', e => {
+			if (e.persisted) {
+				here();
+			}
+		});
+		channel.on(msg => {
+			if (msg.type === 'where') {
+				here();
+			} else if (msg.type === 'wanted' && !installedApp) {
+				blinkTitle();
+			} else if (msg.type === 'here' && msg.app && msg.id !== tabId) {
+				appTabs.add(msg.id);
+			} else if (msg.type === 'gone') {
+				appTabs.delete(msg.id);
+			}
+		});
+		// This tab of the browser opened while the installed application is open: the way to have the menu bring
+		// the application forward, said once per browser
+		if (!installedApp) {
+			channel.post({ type: 'where' });
+			Dolibarr.on('inbox:app:ready', () => setTimeout(() => appLinksHint(), 1500));
+		}
+	}
+	/**
+	 * Window of its own opened by the menu of Dolibarr (1.174.0, setting menu_open): a pop-up window of the browser
+	 * (no toolbar), not the installed application. It keeps its size and place for the next one (read by
+	 * js/inbox-menulink.js); the pages of Dolibarr open in the browser, never over Inbox (a window without tabs is not
+	 * made to browse); the installation of the application, the only window without the address bar, offered once.
+	 */
+	const ownWindow = !popup && !installedApp && !!(window.toolbar && window.toolbar.visible === false);
+	if (ownWindow) {
+		window.addEventListener('pagehide', () => rememberWindow('main'));
+		const appPath = new URL(ctx('INBOX_URL', location.pathname), location.href).pathname.replace(/[^/]*$/, '');
+		document.addEventListener('click', e => {
+			if (e.defaultPrevented || e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) {
+				return;
+			}
+			const a = e.target && e.target.closest ? e.target.closest('a[href]') : null;
+			if (!a || (a.target && a.target !== '_self') || a.hasAttribute('download')) {
+				return;
+			}
+			let u = null;
+			try {
+				u = new URL(a.href, location.href);
+			} catch (err) {
+				return;
+			}
+			if (u.origin !== location.origin || u.pathname.indexOf(appPath) === 0) {
+				return;
+			}
+			e.preventDefault();
+			// Refused by the browser: the page in this window, as a plain link
+			if (!window.open(u.href, '_blank')) {
+				location.href = u.href;
+			}
+		});
+	}
+	/**
+	 * Installation of the application asked by the user: the prompt of the browser, kept when it comes
+	 * (beforeinstallprompt, only when the application is not installed). The window of its own offers it once;
+	 * My account > Display has its button (I.installApp)
+	 */
+	let installPrompt = null;
+	if (!popup && !installedApp) {
+		window.addEventListener('beforeinstallprompt', e => {
+			e.preventDefault();
+			installPrompt = e;
+			markInstalled(false);
+			Dolibarr.executeHook('inbox:app:installable', {});
+			if (ownWindow) {
+				Dolibarr.on('inbox:app:ready', () => setTimeout(() => installOffer(e), 2000));
+				if ($('#ibx-app') && !$('#ibx-app').hasAttribute('data-loading')) {
+					setTimeout(() => installOffer(e), 2000);
+				}
+			}
+		});
+		window.addEventListener('appinstalled', () => {
+			installPrompt = null;
+			markInstalled(true);
+			Dolibarr.executeHook('inbox:app:installable', {});
+		});
+	}
+	/** @returns {Promise<boolean>} true: the user accepted the installation */
+	async function installApp() {
+		if (!installPrompt) {
+			return false;
+		}
+		const p = installPrompt;
+		installPrompt = null;
+		await p.prompt();
+		const choice = p.userChoice ? await p.userChoice : null;
+		return !!choice && choice.outcome === 'accepted';
+	}
+
+	/**
+	 * Inbox asked in a tab or a window of its own from the menu of Dolibarr (open=tab|window), but Chrome sent it to
+	 * the installed application (« Open supported links »): said once per browser, with the two ways out. The mark is
+	 * taken out of the address of every page (a reload would say it again)
+	 */
+	function launchedWith(address) {
+		let want = '';
+		try {
+			want = new URL(address, location.href).searchParams.get('open') || '';
+		} catch (e) {
+			want = '';
+		}
+		if (want !== 'tab' && want !== 'window') {
+			return;
+		}
+		if (installedApp) {
+			const key = 'inbox-captured-hint:' + ctx('INBOX_URL', location.pathname);
+			try {
+				if (localStorage.getItem(key)) {
+					return;
+				}
+				localStorage.setItem(key, '1');
+			} catch (e) {
+				return;
+			}
+			const show = () => dialog({
+				title: t('InboxCapturedTitle'),
+				body: html`<p>${t('InboxCapturedText', t('InboxCapturedAs_' + want))}</p><p>${t('InboxCapturedHow')}</p>`,
+			});
+			if ($('#ibx-app') && !$('#ibx-app').hasAttribute('data-loading')) {
+				show();
+			} else {
+				Dolibarr.on('inbox:app:ready', show);
+			}
+		}
+	}
+	if (!popup) {
+		launchedWith(location.href);
+		try {
+			const u = new URL(location.href);
+			if (u.searchParams.has('open')) {
+				u.searchParams.delete('open');
+				history.replaceState(history.state, '', u.pathname + u.search + u.hash);
+			}
+		} catch (e) {
+			// the address as it is
+		}
+	}
+	let installOffered = false;
+	/** @param {Event} prompt beforeinstallprompt of the browser, kept for the click */
+	function installOffer(prompt) {
+		const key = 'inbox-install-offer:' + ctx('INBOX_URL', location.pathname);
+		try {
+			if (installOffered || isMarkedInstalled() || localStorage.getItem(key) || $('.ibx-updatebar')) {
+				return;
+			}
+		} catch (e) {
+			return;
+		}
+		installOffered = true;
+		const remember = () => {
+			try {
+				localStorage.setItem(key, '1');
+			} catch (e) {
+				// private window: offered again next time
+			}
+		};
+		const bar = document.createElement('div');
+		bar.className = 'ibx-updatebar';
+		bar.setAttribute('role', 'status');
+		bar.innerHTML = html`${raw(ic('info'))}<span>${t('InboxInstallOffer')}</span>`
+			+ html`<button type="button" class="ibx-btn ibx-btn--sm ibx-btn--primary ibx-js-installyes">${t('InboxInstallApp')}</button>`
+			+ html`<button type="button" class="ibx-btn ibx-btn--sm ibx-btn--icon ibx-js-installno" aria-label="${t('InboxMenuLinkClose')}" title="${t('InboxMenuLinkClose')}">${raw(ic('close'))}</button>`;
+		$('.ibx-js-installyes', bar).addEventListener('click', async () => {
+			bar.remove();
+			remember();
+			try {
+				await prompt.prompt();
+			} catch (err) {
+				toast(err.message, { error: true });
+			}
+		});
+		$('.ibx-js-installno', bar).addEventListener('click', () => {
+			bar.remove();
+			remember();
+			toast(t('InboxInstallLater'));
+		});
+		document.body.appendChild(bar);
+	}
+	function appLinksHint() {
+		const key = 'inbox-applinks-hint:' + ctx('INBOX_URL', location.pathname);
+		try {
+			// Only for the setting app (default): with tab or window, a tab of the browser is what the user asked for
+			const mode = ctxJson('INBOX_PARAMS_JSON', {}).menu_open || 'app';
+			if (mode !== 'app' || (!appTabs.size && !isMarkedInstalled()) || localStorage.getItem(key) || $('.ibx-updatebar')) {
+				return;
+			}
+		} catch (e) {
+			return;
+		}
+		const bar = document.createElement('div');
+		bar.className = 'ibx-updatebar';
+		bar.setAttribute('role', 'status');
+		// Open in the application, or only installed: the menu of Dolibarr opened this tab, the links are not handed to it
+		bar.innerHTML = html`${raw(ic('info'))}<span>${t(appTabs.size ? 'InboxMenuLinkAppHint' : 'InboxMenuLinkInstalledHint')}</span>`
+			+ html`<button type="button" class="ibx-btn ibx-btn--sm ibx-btn--icon ibx-js-applinksno" aria-label="${t('InboxMenuLinkClose')}" title="${t('InboxMenuLinkClose')}">${raw(ic('close'))}</button>`;
+		$('.ibx-js-applinksno', bar).addEventListener('click', () => {
+			bar.remove();
+			try {
+				localStorage.setItem(key, '1');
+			} catch (e) {
+				// private window: said again next time
+			}
+		});
+		document.body.appendChild(bar);
+	}
+
 	/** Tell the other tabs that something changed (they refresh the screen that shows it) */
 	function changed(entity, id) {
 		channel.post({ type: 'changed', entity, id: id || 0 });
@@ -1232,6 +1517,12 @@
 		go: hash => router.go(hash),
 		/** Windows of their own (1.148.0): popup = 'compose' in such a window, '' in the application */
 		popup, openWindow, wantsWindow, canOpenWindow, rememberWindow,
+		/** Installed application (1.174.0): its window, installed in this browser, can be installed, install it */
+		isInstalledApp: () => installedApp,
+		appInstalled: () => installedApp || isMarkedInstalled(),
+		canInstallApp: () => !!installPrompt,
+		installApp,
+		launchedWith,
 		/** Windows of the page snapped to the edges (1.151.0) */
 		dragWindow, snapWindow, toggleMaxWindow, unsnapKeep,
 		route: () => router.parse(),

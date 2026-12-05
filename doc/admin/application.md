@@ -7,6 +7,48 @@ Cache: the raw mails read in the mailboxes are kept in `documents/inbox/raw/` (3
 This directory can be emptied at any time: a missing mail is read again on the mail server when needed. It holds a
 README.txt saying so.
 
+## Entry Inbox of the top menu (1.174.0)
+
+A plain click on the entry Inbox of the top menu of Dolibarr (or on the envelope of the top bar) opens Inbox in a window
+of its own, and the next clicks bring that window forward instead of opening another one. Ctrl+click, Shift+click or a
+middle click keep the usual behaviour of the browser.
+
+- **Where**: My account > Display > « Open Inbox from the menu of Dolibarr » (`menu_open`):
+  - « In the application if it is installed, else in a window of its own » (default): the setting belongs to the user,
+    the installation to each browser, so each computer gets what it has;
+  - « Always in a window of its own »: a pop-up window of the browser, no tabs, no bookmarks, only a small address
+    bar that no page can take away. It keeps its size and place (localStorage `inbox-window:main`), centred the first
+    time;
+  - « In a tab ».
+  On a phone: a tab. Read by the pages of Dolibarr loaded after the change. Under the setting, the state of this
+  browser: application installed or not, with « Install » when the browser offers it.
+- **Pop-up windows blocked** for the site: a tab, else Inbox in the page. The window is opened during the click of the
+  user, which the browsers allow.
+- **Pages of Dolibarr from the window of its own** (« Back to Dolibarr », a card): they open in the browser, never over
+  Inbox. The installation of the application is offered once there (« Install »), when the browser allows it.
+
+- **Window or tab opened from the menu**: found again by its name and shown as it was left (not loaded again), from any page of
+  Dolibarr opened in the same window of tabs.
+- **Tab opened another way** (by hand, a bookmark, another window of the browser): the browser never lets a page show a
+  tab it did not open. The page says that Inbox is already open; the title of that tab blinks until it is seen.
+- **Tab found but not shown**: the browser may refuse to bring it forward without a word (tab in another window of the
+  browser, window manager of the system). Still hidden a moment after the click, it is said the same way.
+- **Second click within 3 seconds**: the user does not see Inbox come; the page says where it is, whatever the case.
+- The dialog offers « Open here » (Inbox in the current page) and « Open another tab ».
+- **Installed application** (Chrome, Edge), open or not, setting « In the application… »: the click is left to the
+  browser, never a window of its own.
+  The pages of Inbox mark in the browser that the application is installed (its window when it runs, the others with
+  `getInstalledRelatedApps`, manifest `related_applications`; the mark is taken back after an uninstallation when the
+  browser can tell). Turn on « Open supported links » in the settings of the application (menu ⋮ of its window, App
+  info, or `chrome://app-settings`): Chrome then brings the open window forward, or launches it (its manifest says
+  `launch_handler: focus-existing`). Without it, Inbox opens in a tab, which says once how to turn it on.
+- **Tab or window asked while the application is installed**: an empty tab or window is opened, then Inbox is loaded
+  in it by script, with `open=tab|window` in the address (taken out at once). Chrome may still send it to the
+  application when « Open supported links » is on: a page can neither read nor change that option. The application
+  then says once why it came and the two ways out (turn the option off in `chrome://app-settings`, or choose the
+  application in My account); the setting page says it too.
+- Pop-up windows refused by the browser: Inbox opens in the page, as before.
+
 ## Windows of their own (1.148.0)
 
 Ctrl+click (Cmd on a Mac) or middle click opens a browser window of its own, without tabs nor menu, in a browser tab

@@ -1272,6 +1272,22 @@
 			}, 10000);
 			window.launchQueue.setConsumer(p => {
 				const mt = p && p.targetURL ? mailtoOf(p.targetURL) : '';
+				// Any other link of inbox handed to the open window (1.174.0: the entry of the top menu of Dolibarr,
+				// with « Open supported links » of the application): the window comes forward, its screen kept,
+				// unless the link names one (#/...)
+				if (!mt && p && p.targetURL) {
+					// Asked as a tab or a window by the menu, Chrome sent it here: said (js/inbox.js)
+					I.launchedWith(p.targetURL);
+					try {
+						const hash = new URL(p.targetURL, location.href).hash;
+						if (hash && hash.length > 2 && hash !== location.hash) {
+							location.hash = hash;
+						}
+					} catch (e) {
+						// not an address: nothing to show
+					}
+					return;
+				}
 				if (skip && mt === skip) {
 					skip = '';
 					return;

@@ -122,6 +122,9 @@ class InboxUserParam
 			'count_scope' => array('all', array('all', 'personal')),
 			'count_box' => array('1', 'int:0:1'),
 			'count_in_dolibarr' => array('1', 'int:0:1'),
+			// Entry Inbox of the top menu of Dolibarr (1.174.0): the installed application when this browser has it, else
+			// a window of its own (app); always a browser window of its own, no tabs nor bookmarks (window); a tab
+			'menu_open' => array('app', array('app', 'window', 'tab')),
 			'browser_notify' => array('0', 'int:0:1'),
 			'new_mail_notify' => array('auto', array('auto', '1', '0')),
 			'notif_channels' => array('', 'json'),

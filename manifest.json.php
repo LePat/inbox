@@ -81,6 +81,11 @@ $manifest = array(
 	'theme_color' => $accent,
 	'background_color' => '#ffffff',
 	'launch_handler' => array('client_mode' => 'focus-existing'),
+	// The application itself (1.174.0): navigator.getInstalledRelatedApps() of the pages of inbox tells whether it is
+	// installed, the menu of Dolibarr then hands its links to Chrome instead of opening a window of its own
+	'related_applications' => array(
+		array('platform' => 'webapp', 'url' => dol_buildpath('/inbox/manifest.json.php', 2)),
+	),
 	'icons' => array(
 		array('src' => dol_buildpath('/inbox/img/app-192.png', 1), 'sizes' => '192x192', 'type' => 'image/png'),
 		array('src' => dol_buildpath('/inbox/img/app-512.png', 1), 'sizes' => '512x512', 'type' => 'image/png'),

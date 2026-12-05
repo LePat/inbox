@@ -1,5 +1,11 @@
 # CHANGELOG INBOX FOR [DOLIBARR ERP CRM](https://www.dolibarr.org)
 
+- NEW: the entry Inbox of the top menu opens Inbox apart, or brings forward the one already open :   1.174.0
+  - My account > Display: the installed application (Chrome hands it the link with « Open supported links »), else a
+    window without tabs nor bookmarks (default), always that window, or a tab; the state of this browser shown.
+  - a tab or a window asked while the application is installed: if Chrome still opens the application, it says why.
+  - Inbox open but not reachable, or a second click within 3 s: said open (its title blinks), open here or apart.
+
 - NEW: a slow mail server is told during a move to another mailbox, with the time left :   1.173.0
   - the open progress tells which mailbox is slow and how (connection, reading, writing each mail); a dot on the
     reduced bar; the figures in the log of Dolibarr. The time left from the pace so far.
